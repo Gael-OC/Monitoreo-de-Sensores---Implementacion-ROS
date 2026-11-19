@@ -52,6 +52,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .live-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: vivo 2s ease-out infinite; }
 .status-pill[data-state=offline] .live-dot { background: var(--late); animation: none; }
 
+/* ---------- Page changes: no flash between tabs ---------- */
+/* Each tab is its own page. The browser keeps the old one on screen and fades to
+   the new one, while the header, node bar and footer stay put (same name on both
+   sides, so they are not part of the fade). Browsers without this just navigate. */
+@view-transition { navigation: auto; }
+.topbar { view-transition-name: topbar; }
+.selector { view-transition-name: selector; }
+.foot { view-transition-name: foot; }
+::view-transition-group(topbar), ::view-transition-group(selector), ::view-transition-group(foot) { animation-duration: 0s; }
+::view-transition-old(root) { animation: 140ms ease-in both fade-out; }
+::view-transition-new(root) { animation: 220ms ease-out both fade-in; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
+
 /* ---------- Shell: full width and full height ---------- */
 .panel { height: 100vh; padding: 14px; overflow: hidden; }
 .frame {
@@ -527,6 +541,7 @@ html.pared-root { font-size: clamp(10px, min(.834vw, 1.482vh), 28px); background
 }
 
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
   .live-dot { animation: none; }
   .ring-progress, .tile-bar div, .mini-bar span, .node-card, .mini, .tile, .net-link, .net-halo { transition: none; }
   .net-gw.hit .net-gw-ring { animation: none; }

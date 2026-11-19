@@ -15,7 +15,7 @@ let devices = [], fetchedAt = performance.now(), gatewayLabel = '', initialized 
 const hidden = M.loadHidden();
 const cards = new Map(), minis = new Map(), seen = new Map(), arrivals = new Map(), sparks = new Map();
 let log = [], chipSignature = null, marksSignature = null, tagSignature = null, algaSize = { cols: 80, rows: 38 };
-let editing = null, historyBusy = false, historyAbort = null, historyRequest = 0;
+let lastData = null, editing = null, historyBusy = false, historyAbort = null, historyRequest = 0;
 let requestedDevice = new URLSearchParams(location.search).get('nodo');
 
 const elapsed = () => (performance.now() - fetchedAt) / 1000;
@@ -28,29 +28,66 @@ function fit(text, width) {
 }
 
 // ---------- Live data (all routes) ----------
+// Each tab is a separate page, so the last state is kept for the next one to
+// paint at once (ages are corrected by the time that has passed) instead of
+// showing an empty frame until the first answer arrives.
+const SNAPSHOT_KEY = 'microalgas.ultimoEstado';
+const SNAPSHOT_MAX_AGE = 5 * 60 * 1000;
+
+function saveSnapshot(data) {
+  try {
+    sessionStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ at: Date.now(), data, log,
+      sparks: [...sparks].filter(([, s]) => s.rows).map(([id, s]) => [id, { at: s.at, rows: s.rows }]) }));
+  } catch (e) { /* Private mode or full storage: the next page just loads normally. */ }
+}
+
+function restoreSnapshot() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SNAPSHOT_KEY) || 'null');
+    if (!saved || Date.now() - saved.at > SNAPSHOT_MAX_AGE) return false;
+    log = saved.log || [];
+    for (const [id, s] of saved.sparks || []) sparks.set(id, s);
+    applyDevices(saved.data, saved.at, true);
+    return true;
+  } catch (e) { return false; }
+}
+
+function applyDevices(data, receivedAt, fromSnapshot) {
+  fetchedAt = performance.now() - (Date.now() - receivedAt) / 1000;
+  gatewayLabel = data.gateway_id || '';
+  for (const d of data.devices) {
+    const at = d.latest?.received_at;
+    if (!at || seen.get(d._id) === at) continue;
+    if (initialized) arrivals.set(d._id, performance.now());
+    seen.set(d._id, at);
+    if (!fromSnapshot) addLog(d);
+  }
+  const first = !initialized;
+  initialized = true;
+  devices = data.devices;
+  devices.forEach((d, i) => { d.num = i + 1; });
+  if (!fromSnapshot) {
+    $('connection').dataset.state = 'online';
+    $('connection-text').textContent = (data.central_available ? 'Central conectado' : 'Central sin conexión · copia local') + ' · ' + data.pending_records + ' envíos pendientes';
+  }
+  if ($('chips')) renderChips();
+  if (PAGE === 'vivo') { renderStrip(); if (first && !fromSnapshot) primeLog(); }
+  if (PAGE === 'nodos') { renderCards(); if (!fromSnapshot) loadSparks(); }
+  if (PAGE === 'historial') renderSelect();
+  tick();
+  if (PAGE === 'vivo') drawAscii(statesNow());
+}
+
 async function refresh() {
   try {
     const data = await M.json('/api/v1/devices');
-    fetchedAt = performance.now();
-    gatewayLabel = data.gateway_id || '';
-    for (const d of data.devices) {
-      const at = d.latest?.received_at;
-      if (!at || seen.get(d._id) === at) continue;
-      if (initialized) arrivals.set(d._id, performance.now());
-      seen.set(d._id, at);
-      addLog(d);
-    }
-    const first = !initialized;
-    initialized = true;
-    devices = data.devices;
-    devices.forEach((d, i) => { d.num = i + 1; });
-    $('connection').dataset.state = 'online';
-    $('connection-text').textContent = (data.central_available ? 'Central conectado' : 'Central sin conexión · copia local') + ' · ' + data.pending_records + ' envíos pendientes';
-    if ($('chips')) renderChips();
-    if (PAGE === 'vivo') { renderStrip(); if (first) primeLog(); }
-    if (PAGE === 'nodos') { renderCards(); loadSparks(); }
-    if (PAGE === 'historial') renderSelect();
-    tick();
+    // After a snapshot this is not the "first" answer, but an empty log still
+    // needs the last half hour.
+    const needsLog = PAGE === 'vivo' && initialized && !log.length;
+    applyDevices(data, Date.now(), false);
+    if (needsLog) primeLog();
+    lastData = data;
+    saveSnapshot(data);
     if (PAGE === 'historial' && !historyBusy) await loadHistory();
   } catch (e) {
     $('connection').dataset.state = 'offline';
@@ -539,6 +576,7 @@ async function loadSparks() {
     }
   }));
   for (const c of cards.values()) fillCard(c, c.device);
+  if (lastData) saveSnapshot(lastData);
 }
 
 // ---------- Every second ----------
@@ -920,6 +958,7 @@ if (PAGE === 'vivo') {
 }
 if (PAGE === 'nodos') window.addEventListener('resize', setColumns);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+restoreSnapshot();
 refresh();
 setInterval(refresh, M.POLL_SECONDS * 1000);
 setInterval(tick, 1000);

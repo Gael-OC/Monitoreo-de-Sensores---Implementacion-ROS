@@ -47,7 +47,10 @@ async def security(request: Request, call_next):
     response=await call_next(request)
     response.headers['X-Content-Type-Options']='nosniff'
     response.headers['Content-Security-Policy']="default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-    response.headers['Cache-Control']='no-store'
+    # Live data must never be cached; the panel's own files are revalidated (304)
+    # so switching tabs does not download the CSS and JS again.
+    api=request.url.path.startswith('/api/') or request.url.path=='/healthz'
+    response.headers['Cache-Control']='no-store' if api else 'no-cache'
     return response
 
 def combined(kind, query=None):
