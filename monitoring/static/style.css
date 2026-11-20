@@ -523,8 +523,10 @@ html.pared-root { font-size: clamp(10px, min(.834vw, 1.482vh), 28px); background
 .beat-row pre { flex: 1 1 0; min-width: 0; font-size: .66rem; line-height: 1; color: var(--wall-glow); overflow: hidden; }
 .beat-row[data-state=late] strong, .beat-row[data-state=late] pre { color: var(--wall-late); }
 .beat-row[data-state=stale] strong, .beat-row[data-state=stale] pre, .beat-row[data-state=waiting] strong, .beat-row[data-state=waiting] pre { color: var(--wall-off); }
-.wall-exit { position: fixed; right: 1rem; bottom: .6rem; font-size: .9rem; opacity: .35; }
-.wall-exit:focus-visible, .wall-exit:hover { opacity: 1; }
+/* Back arrow: calm on a wall display, clear when you reach for it. */
+.wall-back { flex: none; display: grid; place-items: center; width: max(2.75rem, 44px); height: max(2.75rem, 44px); border-radius: 50%; border: 1px solid var(--wall-line); background: #0b2618; color: var(--wall-glow); opacity: .6; transition: opacity .2s ease, background .2s ease; }
+.wall-back:hover, .wall-back:focus-visible { opacity: 1; background: #0f3322; }
+.wall-back svg { width: 1.4rem; height: 1.4rem; }
 
 /* Phones and narrow windows: stack and scroll instead of fitting one screen. */
 @media (max-width: 760px) {
