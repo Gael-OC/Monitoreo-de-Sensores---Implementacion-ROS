@@ -11,6 +11,9 @@
   const CONTEXTS = { dry_test: 'Prueba en seco', culture: 'En cultivo', unknown: 'Contexto desconocido' };
   const STATES = { ok: 'Recibiendo', late: 'Atrasado', stale: 'Sin datos recientes', waiting: 'Esperando señal' };
   const HIDDEN_KEY = 'microalgas.nodosOcultos';
+  // Nodes on screen, in order, shared by the panel and the wall in this browser.
+  // Usually 2 to 4; never more than MAX_SHOWN, never the whole network at once.
+  const SHOWN_KEY = 'microalgas.nodosEnPantalla', MAX_SHOWN = 10, DEFAULT_SHOWN = 4;
   // Sensors the panel shows, in this order. Only temperature and pH are installed
   // for now; add 'oxygen' here when the digital module arrives. Storage and the
   // CSV keep every measurement regardless of this list.
@@ -124,6 +127,56 @@
     try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...set])); } catch (e) { /* Private mode: selection lasts for this visit. */ }
   }
 
+  // Stored ids, or null when this browser never chose (first visit).
+  function loadShown() {
+    try {
+      const value = JSON.parse(localStorage.getItem(SHOWN_KEY) || 'null');
+      return Array.isArray(value) ? value.map(String) : null;
+    } catch (e) { return null; }
+  }
+
+  function saveShown(ids) {
+    try { localStorage.setItem(SHOWN_KEY, JSON.stringify(ids.slice(0, MAX_SHOWN))); } catch (e) { /* Private mode: lasts for this visit. */ }
+  }
+
+  // Devices on screen, in the chosen order. The first visit takes the first
+  // DEFAULT_SHOWN nodes; an older "hidden" list from the previous selector is honoured.
+  function onScreen(devices, ids) {
+    if (!ids) {
+      const legacy = loadHidden();
+      const start = legacy.size ? devices.filter(d => !legacy.has(d._id)) : devices.slice(0, DEFAULT_SHOWN);
+      return start.slice(0, MAX_SHOWN);
+    }
+    const byId = new Map(devices.map(d => [d._id, d]));
+    return ids.map(id => byId.get(id)).filter(Boolean).slice(0, MAX_SHOWN);
+  }
+
+  // Nodes not on screen that need someone to look: never hidden, only summarised.
+  function offScreen(devices, shown, states) {
+    const on = new Set(shown.map(d => d._id)), out = { late: [], stale: [], rest: 0 };
+    for (const d of devices) {
+      if (on.has(d._id)) continue;
+      out.rest++;
+      const st = states.get(d._id)?.state;
+      if (st === 'late') out.late.push(d);
+      if (st === 'stale') out.stale.push(d);
+    }
+    const parts = [];
+    if (out.stale.length) parts.push(out.stale.length + ' sin datos');
+    if (out.late.length) parts.push(out.late.length + (out.late.length === 1 ? ' atrasado' : ' atrasados'));
+    out.text = parts.join(' · ');
+    out.names = out.stale.concat(out.late);
+    return out;
+  }
+
+  // Calm wording for the link to the central database: the pending count is a detail.
+  function central(data) {
+    const pending = data.pending_records || 0;
+    if (!data.central_available) return { state: 'local', text: 'Central sin conexión · los datos quedan en este equipo', title: pending + ' envíos pendientes' };
+    if (pending > 0) return { state: 'online', text: 'Sincronizando con la central', title: pending + ' envíos pendientes' };
+    return { state: 'online', text: 'Central al día', title: 'Sin envíos pendientes' };
+  }
+
   function reducedMotion() {
     try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
   }
@@ -203,6 +256,7 @@
 
   window.Monitor = {
     TZ, POLL_SECONDS, STATES, el, svg, json, number, decimals, label, short, isTemperature, readings, shownSensor, context, name, source,
-    clock, ageText, status, ring, counts, summary, loadHidden, saveHidden, reducedMotion, alga, beat
+    clock, ageText, status, ring, counts, summary, loadHidden, saveHidden, reducedMotion, alga, beat,
+    MAX_SHOWN, SHOWN_KEY, loadShown, saveShown, onScreen, offScreen, central
   };
 })();

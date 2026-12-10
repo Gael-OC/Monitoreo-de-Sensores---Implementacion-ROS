@@ -6,6 +6,7 @@
 <title>Microalgas · Historial</title>
 <link rel="stylesheet" href="/static/style.css">
 <script defer src="/static/comun.js"></script>
+<script defer src="/static/buscador.js"></script>
 <script defer src="/static/app.js"></script>
 </head>
 <body class="panel" data-page="historial">
@@ -25,10 +26,16 @@
 <main class="screen history-screen" aria-labelledby="historial-title">
   <div class="page-head">
     <div><span class="eyebrow">EXPLORA LAS MEDICIONES</span><h1 id="historial-title" class="page-title">Historial</h1></div>
-    <a id="download" class="button" href="#" aria-disabled="true">Descargar CSV</a>
+    <div id="downloads" class="downloads"><a class="button" href="#" aria-disabled="true">Descargar CSV</a></div>
   </div>
   <form id="filters" class="filters">
-    <label>Módulo<select id="device" required></select></label>
+    <div class="field modules-field">
+      <span id="modules-label">Módulos · hasta 4 en el mismo gráfico</span>
+      <div class="modules" role="group" aria-labelledby="modules-label">
+        <div id="modules" class="modules-chips"></div>
+        <button type="button" id="modules-add" class="modules-add" aria-haspopup="dialog" aria-controls="finder">+ Añadir</button>
+      </div>
+    </div>
     <label>Desde<input type="date" id="start" required></label>
     <label>Hasta (incluido)<input type="date" id="end" required></label>
     <label>Contexto<select id="context"><option value="">Todos, separados</option><option value="dry_test">Prueba en seco</option><option value="culture">En cultivo</option><option value="unknown">Desconocido</option></select></label>
@@ -48,17 +55,48 @@
     </div>
     <button class="primary">Aplicar</button>
   </form>
-  <p id="history-status" role="status">Selecciona un módulo para consultar.</p>
+  <p id="history-status" role="status">Elige al menos un módulo para consultar.</p>
   <div class="history-body">
     <div id="charts" class="charts" aria-label="Gráficos"></div>
-    <div class="table-wrap"><table class="history-table"><thead id="rows-head"><tr><th>Fecha · Chile</th><th>Contexto</th><th>Mediciones</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="history-side">
+      <section id="compare" class="compare" aria-labelledby="compare-title" hidden>
+        <h2 id="compare-title">Comparación del rango</h2>
+        <div id="compare-rows" class="compare-rows" role="table" aria-labelledby="compare-title"></div>
+      </section>
+      <section id="insights" class="insights" aria-labelledby="insights-title" hidden>
+        <h2 id="insights-title">Lo que destaca</h2>
+        <ul id="insights-list"></ul>
+      </section>
+      <div class="table-wrap"><table class="history-table"><thead id="rows-head"><tr><th>Fecha · Chile</th><th>Contexto</th><th>Mediciones</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </div>
   </div>
 </main>
 
 <footer class="foot">
   <span>Fechas en America/Santiago · Datos internos en UTC · No se rellenan intervalos sin señal</span>
-  <span>El CSV incluye todo el rango seleccionado</span>
+  <span>El CSV incluye todo el rango seleccionado, un archivo por módulo</span>
 </footer>
 </div>
+
+<dialog id="finder" class="finder" aria-labelledby="finder-title">
+  <h2 id="finder-title" class="sr-only">Buscar nodos</h2>
+  <div class="finder-search">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="finder-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="finder-list" autocomplete="off" spellcheck="false" placeholder="Buscar por nombre, ID, ubicación o estado">
+    <span id="finder-count" class="finder-count"></span>
+    <button type="button" id="finder-close" class="finder-esc" aria-label="Cerrar el buscador">esc</button>
+  </div>
+  <div class="finder-body">
+    <div id="finder-list" class="finder-list" role="listbox" aria-multiselectable="true" aria-label="Nodos"></div>
+    <aside id="finder-preview" class="finder-preview" aria-label="Vista previa del nodo"></aside>
+  </div>
+  <div class="finder-foot">
+    <span><kbd>↑ ↓</kbd>moverse</span>
+    <span><kbd>↵</kbd>añadir o quitar</span>
+    <span><kbd>⇧ ↵</kbd>comparar solo este</span>
+    <span><kbd>esc</kbd>cerrar</span>
+    <span id="finder-try" class="finder-try"></span>
+  </div>
+</dialog>
 </body>
 </html>

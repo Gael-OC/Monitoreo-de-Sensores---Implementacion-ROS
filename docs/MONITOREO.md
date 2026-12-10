@@ -23,6 +23,15 @@ En macOS, crear el venv sin `--system-site-packages` y arrancar solo el servidor
 
 Abrir http://127.0.0.1:8000. No se generan datos de demostración automáticamente. Las variables del proceso tienen prioridad, seguidas de `monitoring/.env` y `database/.env`. Mantener secretos fuera de Git. `MONGO_URI` y `MONGO_DB` reutilizan la configuración existente; `MONITOR_COLLECTION_PREFIX` vale `monitor_v1_`. Para pruebas aisladas usar otro prefijo y otro `MONITOR_SQLITE`.
 
+Para probar el panel sin hardware, ejecutar en dos terminales desde la raíz:
+
+```bash
+.venv/bin/python -m monitoring.simulate
+MONITOR_SQLITE="$PWD/.monitoring/simulacion.sqlite3" GATEWAY_ID=simulacion MONGO_URI='' MONITOR_DEVICE_IDS='' .venv/bin/python -m uvicorn monitoring.api:app --host 127.0.0.1 --port 8001
+```
+
+Abrir http://127.0.0.1:8001. Tres ESP32 simulados generan señales cada diez segundos en una SQLite independiente; no se envían a MongoDB. El historial empieza al iniciar la simulación. Detener ambos procesos con Ctrl+C.
+
 Cada gateway debe tener un `GATEWAY_ID` distinto y estable. SQLite vive por defecto en `.monitoring/gateway.sqlite3`; hacer copias con la API de backup de SQLite, no copiando solo el archivo mientras hay procesos activos. Cada gateway conserva únicamente su copia local; la API central combina módulos mediante MongoDB. Si MongoDB cae, el panel del gateway sigue mostrando sus propios datos y deja de recibir novedades de otros gateways.
 
 ## Frecuencia del ESP
@@ -88,7 +97,7 @@ Cambiar el límite del ejemplo por la hora real de corte registrada en el despli
 ```bash
 .venv/bin/pip install -r monitoring/requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests -v
-node --check monitoring/static/comun.js monitoring/static/app.js monitoring/static/pared.js
+node --check monitoring/static/comun.js monitoring/static/buscador.js monitoring/static/app.js monitoring/static/pared.js
 bash -n scripts/start-monitoring.sh scripts/monitoring-services.sh
 ```
 
@@ -98,10 +107,12 @@ Las pruebas cubren identidades, mensajes corruptos, selección por minuto, puntu
 
 Cada ruta ocupa una pantalla completa, sin desplazar la página; lo que no cabe se desplaza dentro de su propio recuadro. En pantallas angostas (menos de 960 px) o bajas (menos de 640 px) vuelve a ser una página normal.
 
-- `/` En vivo: microalga ASCII que refleja el estado de los nodos visibles, una tarjeta compacta por nodo, red de sensores (diagrama SVG: un punto sube al gateway solo cuando llega una lectura real), escala y lista de pH por nodo y señales entrantes (se precargan los últimos 30 minutos).
-- `/nodos`: tarjetas completas con anillo de próxima señal, un gráfico de 24 h por sensor (promedio por hora con banda mínimo–máximo, ejes con valores y detalle al pasar el mouse), cobertura de la hora en curso y configuración. Incluye el intervalo esperado (`expected_interval_seconds`).
-- `/historial`: filtros (Resolución y Vista son controles segmentados), gráficos que ocupan el alto disponible con ejes, banda mínimo–máximo por hora y detalle al pasar el mouse o con las flechas del teclado, y tabla con una columna por sensor. Acepta `?nodo=<gateway>:<dispositivo>`.
-- `/pared`: modo TV oscuro, pensado para 1920×1080. La escala sigue el lado más corto de la pantalla, así que también cabe en ventanas anchas y bajas. Muestra hasta seis nodos; `?nodos=ID1,ID2` fija cuáles.
+La barra «Nodos en pantalla» muestra solo los nodos elegidos: lo normal son 2 a 4 y el tope es 10, nunca la red completa. «Buscar o añadir nodo» (Ctrl K o ⌘K, también `/`) abre un buscador por nombre, ID, ubicación o estado («atención», «sin datos», «atrasado») con vista previa del estado y del pH de las últimas 24 h antes de añadir el nodo; también añade o quita una ubicación completa. Si un nodo que no está en pantalla se atrasa o deja de enviar datos, la barra lo avisa en una línea («Fuera de pantalla») que abre el buscador en esos nodos. La elección se guarda en el navegador y la comparten En vivo, Nodos y Modo pared; la primera visita muestra los cuatro primeros nodos.
+
+- `/` En vivo: microalga ASCII que refleja el estado de los nodos en pantalla, una tarjeta por nodo (con más de 4, dos filas de tarjetas compactas), red de sensores (diagrama SVG: un punto sube al gateway solo cuando llega una lectura real), escala y lista de pH por nodo (con más de 5, puntos sin etiqueta salvo los extremos) y señales entrantes (se precargan los últimos 30 minutos).
+- `/nodos`: tarjetas completas (de 7 a 10 nodos, compactas en dos filas con un solo gráfico) con anillo de próxima señal, un gráfico de 24 h por sensor (promedio por hora con banda mínimo–máximo, ejes con valores y detalle al pasar el mouse), cobertura de la hora en curso y configuración. Incluye el intervalo esperado (`expected_interval_seconds`).
+- `/historial`: compara hasta 4 módulos en los mismos gráficos, un color por módulo (se eligen con el mismo buscador). Con un módulo: banda mínimo–máximo por hora y tabla con una columna por sensor; con varios: misma escala, detalle de todos al pasar el mouse o con las flechas, tabla con una columna por módulo, «Comparación del rango» (promedio, mínimo–máximo y horas con datos) y «Lo que destaca» (mayor cambio de pH, hueco sin datos más largo y temperatura más estable, calculados de los datos). Un CSV por módulo. Acepta `?nodo=<gateway>:<dispositivo>`; si no, empieza con los primeros nodos en pantalla.
+- `/pared`: modo TV oscuro, pensado para 1920×1080. La escala sigue el lado más corto de la pantalla, así que también cabe en ventanas anchas y bajas. Muestra los mismos nodos que el panel de ese navegador: hasta seis mosaicos y, si hay más, páginas de seis que cambian cada 15 s. Los nodos sin elegir que se atrasan o quedan sin datos aparecen en «Fuera de pantalla». `?nodos=ID1,ID2` fija cuáles.
 
 Por ahora el panel muestra solo temperatura y pH, los sensores instalados. La lista está en `SHOWN` de `monitoring/static/comun.js`; agregar `oxygen` ahí cuando llegue el módulo digital. El almacenamiento y el CSV conservan todas las mediciones.
 

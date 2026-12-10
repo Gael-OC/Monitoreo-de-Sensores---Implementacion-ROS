@@ -29,6 +29,16 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(analog_adapter([22,8,1800,0xCC7B5C,0xF1E3CC],'lab-pc')['device_id'],'CC7B5CF1E3CC')
         for frame in ([22,float('nan'),3,1,2],[1,2,3,-1,4],[1,2,3,1.5,4],[1,2]):
             with self.assertRaises(ValueError):analog_adapter(frame,'lab-pc')
+    def test_simulated_devices_and_readings(self):
+        from monitoring.simulate import emit
+        emit(self.store,self.start)
+        emit(self.store,self.start+timedelta(seconds=10))
+        devices=self.store.documents('devices')
+        latest=self.store.documents('latest')
+        self.assertEqual(len(devices),3)
+        self.assertTrue(all(d['gateway_id']=='simulacion' and d['expected_interval_seconds']==10 for d in devices))
+        self.assertTrue(all(r['source']=='simulation' for r in latest))
+        self.assertEqual(len(self.store.documents('minutes')),3)
     def test_minute_selection_and_both_hour_modes(self):
         for minute in range(60):
             self.store.ingest(self.sample(minute))

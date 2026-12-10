@@ -1,16 +1,17 @@
 'use strict';
 // Wall display for the lab TV. Depends on comun.js (window.Monitor).
-// Shows the nodes chosen in this browser's panel, or ?nodos=ID1,ID2 to pin them.
+// Shows the nodes chosen in this browser's panel (up to 10), or ?nodos=ID1,ID2 to pin
+// them. Six tiles fit; more turn into pages that change every PAGE_SECONDS.
 const M = window.Monitor;
 const $ = id => document.getElementById(id);
 const reduce = M.reducedMotion();
-const BEAT_WINDOW = 300, MAX_TILES = 6;
+const BEAT_WINDOW = 300, MAX_TILES = 6, PAGE_SECONDS = 15;
 const dateFormat = new Intl.DateTimeFormat('es-CL', { timeZone: M.TZ, weekday: 'long', day: 'numeric', month: 'long' });
 const pinned = (() => {
   const value = new URLSearchParams(location.search).get('nodos');
   return value ? new Set(value.split(',').map(s => s.trim()).filter(Boolean)) : null;
 })();
-const hidden = M.loadHidden();
+let shownIds = M.loadShown(), page = 0;
 
 let devices = [], fetchedAt = performance.now(), serverOffset = 0, initialized = false;
 let algaSize = { cols: 92, rows: 44 }, beatWidth = 200;
@@ -19,8 +20,12 @@ const seen = new Map(), arrivals = new Map(), beats = new Map(), tiles = new Map
 const elapsed = () => (performance.now() - fetchedAt) / 1000;
 const serverNow = () => Date.now() + serverOffset;
 function shown() {
-  const list = pinned ? devices.filter(d => pinned.has(d.device_id) || pinned.has(d._id) || pinned.has(d.alias)) : devices.filter(d => !hidden.has(d._id));
-  return list.slice(0, MAX_TILES);
+  return pinned ? devices.filter(d => pinned.has(d.device_id) || pinned.has(d._id) || pinned.has(d.alias)).slice(0, M.MAX_SHOWN) : M.onScreen(devices, shownIds);
+}
+const pages = () => Math.max(1, Math.ceil(shown().length / MAX_TILES));
+function onPage() {
+  if (page >= pages()) page = 0;
+  return shown().slice(page * MAX_TILES, (page + 1) * MAX_TILES);
 }
 
 async function refresh() {
@@ -40,7 +45,9 @@ async function refresh() {
     devices = data.devices;
     if (!initialized) loadBeats().then(tick);
     initialized = true;
-    $('wall-connection').textContent = (data.central_available ? 'Central conectado' : 'Central sin conexión · copia local') + ' · ' + data.pending_records + ' envíos pendientes';
+    const link = M.central(data);
+    $('wall-connection').textContent = link.text;
+    $('wall-connection').title = link.title;
     renderTiles();
     tick();
   } catch (e) {
@@ -82,7 +89,7 @@ function buildTile() {
 }
 
 function renderTiles() {
-  const list = shown(), box = $('tiles'), ids = new Set(list.map(d => d._id));
+  const list = onPage(), box = $('tiles'), ids = new Set(list.map(d => d._id));
   box.dataset.count = String(list.length);
   for (const [id, t] of tiles) if (!ids.has(id)) { t.root.remove(); tiles.delete(id); }
   for (const [id, row] of beatRows) if (!ids.has(id)) { row.root.remove(); beatRows.delete(id); }
@@ -101,6 +108,7 @@ function renderTiles() {
     const entries = M.readings(d.latest?.measurements).slice(0, 2);
     t.values.replaceChildren(...(entries.length ? entries.map(([k, m]) => {
       const value = M.el('div', 'tile-value'), number = M.el('span', 'tile-number');
+      value.dataset.sensor = M.short(k);
       number.append(M.el('strong', '', m.quality === 'invalid' ? '—' : M.number(m.value, M.decimals(k))));
       if (m.unit && m.unit !== 'pH' && m.quality !== 'invalid') number.append(M.el('em', 'tile-unit', m.unit));
       value.append(M.el('span', 'tile-label', M.label(k) + (m.quality === 'invalid' ? ' · sin lectura válida' : '')), number);
@@ -121,15 +129,26 @@ function renderTiles() {
 
 function tick() {
   const e = elapsed(), now = performance.now(), list = shown();
-  const states = new Map(list.map(d => [d._id, M.status(d, e)]));
-  const c = M.counts([...states.values()]);
+  const states = new Map(devices.map(d => [d._id, M.status(d, e)]));
+  const c = M.counts(list.map(d => states.get(d._id)));
   $('clock').textContent = M.clock(new Date());
   const day = dateFormat.format(new Date());
   $('wall-date').textContent = day.charAt(0).toUpperCase() + day.slice(1) + ' · America/Santiago';
-  const count = $('wall-count'), accent = M.el('span', '', 'nodos al día');
+  const count = $('wall-count'), accent = M.el('span', '', list.length === 1 ? 'nodo al día' : 'nodos al día');
   count.replaceChildren(c.ok + ' de ' + list.length, M.el('br'), accent);
   $('wall-alerts').textContent = list.filter(d => ['late', 'stale', 'waiting'].includes(states.get(d._id).state))
     .map(d => M.name(d) + ' · ' + M.STATES[states.get(d._id).state].toLowerCase()).join('\n') || 'Sin alertas';
+  // A node nobody chose can still fail: it gets a line here instead of a tile.
+  const off = M.offScreen(devices, list, states);
+  $('wall-off').hidden = !off.names.length;
+  $('wall-off-text').textContent = off.names.slice(0, 3).map(d => M.name(d) + ' · ' + (states.get(d._id).state === 'late' ? 'atrasado' : 'sin datos hace ' + M.ageText(states.get(d._id).age))).join('\n')
+    + (off.names.length > 3 ? '\ny ' + (off.names.length - 3) + ' más' : '');
+  const total = pages();
+  const scope = pinned ? list.length + (list.length === 1 ? ' nodo fijado' : ' nodos fijados') + ' en la dirección'
+    : total > 1 ? list.length + ' nodos elegidos en el panel'
+    : list.length === 1 ? 'El mismo nodo que elegiste en el panel' : 'Los mismos ' + list.length + ' nodos que elegiste en el panel';
+  $('wall-scope').textContent = scope + (total > 1 ? ' · página ' + (page + 1) + ' de ' + total : '');
+  $('wall-scope').title = total > 1 ? 'Cambia de página cada ' + PAGE_SECONDS + ' s' : '';
   for (const t of tiles.values()) {
     const st = states.get(t.device._id);
     if (!st) continue;
@@ -164,12 +183,13 @@ function measure() {
   const pre = $('alga'), art = $('wall-art');
   const size = parseFloat(getComputedStyle(pre).fontSize) || 11, charW = size * 0.6, lineH = size * 1.2;
   const rows = Math.max(16, Math.min(56, Math.floor(art.clientHeight / lineH) - 1));
-  const cols = Math.max(32, Math.min(Math.floor(art.clientWidth / charW) - 2, Math.round(rows * 2.1)));
+  const cols = Math.max(16, Math.min(Math.floor(art.clientWidth / charW) - 2, Math.round(rows * 2.1)));
   algaSize = { cols, rows: Math.min(rows, Math.floor(cols / 1.8)) };
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const beatsBox = $('beats'), label = 13.25 * rem + 8;
-  const beatSize = parseFloat(getComputedStyle(pre).fontSize) || 11;
-  beatWidth = Math.max(40, Math.floor((beatsBox.clientWidth - label) / (beatSize * 0.6)) - 2);
+  const strip = $('beats').querySelector('pre');
+  if (strip) {
+    const beatSize = parseFloat(getComputedStyle(strip).fontSize);
+    beatWidth = Math.max(8, Math.floor(strip.clientWidth / (beatSize * 0.6)) - 2);
+  }
 }
 
 // The art box shrinks once tiles and heartbeat rows appear, so watch it instead of the window.
@@ -181,6 +201,22 @@ if (window.ResizeObserver) {
   window.addEventListener('resize', () => { measure(); tick(); });
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+// The panel in another tab of this browser changed which nodes are on screen.
+window.addEventListener('storage', e => {
+  if (e.key !== M.SHOWN_KEY || pinned) return;
+  shownIds = M.loadShown();
+  page = 0;
+  renderTiles();
+  loadBeats().then(tick);
+  measure();
+});
+setInterval(() => {
+  if (pages() < 2) return;
+  page = (page + 1) % pages();
+  renderTiles();
+  measure();
+  tick();
+}, PAGE_SECONDS * 1000);
 measure();
 refresh();
 setInterval(refresh, M.POLL_SECONDS * 1000);
