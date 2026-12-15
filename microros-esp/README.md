@@ -19,7 +19,7 @@ Firmware para ESP32 que lee el sensor dual **CWT-BL** (pH + temperatura) y publi
 - 🧪 Sensor **CWT-BL dual** — pH (0-14) + Temperatura (-20°C a 80°C), analógico
 - 🔧 Identificación por **MAC address** — cada ESP32 tiene ID único
 - 📊 Topic único `Float32MultiArray` con todos los datos
-- ⚡ Publicación cada **4 segundos**
+- ⚡ Publicación al iniciar y luego cada **60 segundos**
 - 🎛️ Control de **motor DC** vía tópico `/motor_commands`
 
 ---
@@ -111,10 +111,10 @@ AGENT_PORT=8888
 |---|---|---|
 | `ADC_PH_CHANNEL` | `ADC_CHANNEL_0` (GPIO36) | Canal ADC sensor pH |
 | `ADC_TEMP_CHANNEL` | `ADC_CHANNEL_3` (GPIO39) | Canal ADC temperatura |
-| `PH_SLOPE` | `0.003780` | Pendiente regresión pH (cal. 2026-03-13) |
-| `PH_INTERCEPT` | `1.152729` | Intercepto regresión pH (cal. 2026-03-13) |
+| `PH_SLOPE` | `0.003848` | Pendiente de pH usada en Tótem 02 Lab |
+| `PH_INTERCEPT` | `0.424346` | Intercepto de pH usado en Tótem 02 Lab |
 | `TEMP_OFFSET_CAL` | `-0.7` | Offset calibración temperatura |
-| `PUBLISH_INTERVAL_MS` | `4000` | Publicación cada 4 segundos |
+| `PUBLISH_INTERVAL_MS` | `60000` | Publicación al iniciar y luego cada minuto |
 | `MOTOR_IN1_PIN` | `GPIO25` | PWM motor dirección izquierda |
 | `MOTOR_IN2_PIN` | `GPIO26` | PWM motor dirección derecha |
 
@@ -139,9 +139,24 @@ cd microros-esp/scripts
 
 ### Requisitos
 
-- **ESP-IDF v5.4.1** instalado (el instalador lo configura automáticamente)
+- **ESP-IDF v5.5.2** para replicar el firmware instalado en Tótem 02 Lab
 - Credenciales WiFi configuradas en `main/versions/wifi/.env`
-- ESP32 conectado por USB
+- ESP32 conectado por USB para programarlo. En operación, el Tótem envía por WiFi al Agent.
+
+### Firmware del Tótem 02 Lab
+
+La imagen cargada el 15 de diciembre de 2026 se compiló con ESP-IDF
+`v5.5.2-dirty` para `esp32` clásico, con flash DIO a 40 MHz, configuración de
+2 MB y partición de aplicación de fábrica en `0x10000`. Usa GPIO36 para pH y
+GPIO39 para temperatura. Los coeficientes son los de esa imagen. La exactitud
+de la sonda del Tótem queda pendiente de comprobar con buffers de referencia.
+
+La imagen original del laboratorio tiene SHA-256
+`2ccd00b1ca3382b6da0951a8891685d1d26bc9f6765b6ecd0512a924c25b63e2`.
+El binario incorpora la configuración WiFi privada. Para generar una imagen,
+configura el archivo `.env` local indicado arriba y ejecuta `idf.py build`.
+Si el dispositivo ya tiene el mismo esquema de particiones, `idf.py app-flash`
+actualiza solo su aplicación.
 
 ---
 
@@ -160,7 +175,7 @@ python3 calibracion_ph.py
 4. Repetir para cada buffer (mínimo 2, ideal 3)
 5. Presionar Enter → regresión lineal → bloque para pegar en `config.h`
 
-**Calibración actual (2026-03-13):**
+**Referencia histórica del 13 de marzo de 2026**
 
 | Buffer | Voltaje medido |
 |---|---|

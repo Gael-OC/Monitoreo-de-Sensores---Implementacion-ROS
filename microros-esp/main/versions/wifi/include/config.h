@@ -48,11 +48,10 @@
 //#define PH_SLOPE       0.003622                              
 //#define PH_INTERCEPT   0.683614 
 
-  
-// Buffers: pH 4.01→933mV, pH 6.86→1640mV, pH 9.18→2291mV    
-#define PH_SLOPE       0.003810                              
-#define PH_INTERCEPT   0.505609                             
-
+// Coeficientes de la imagen instalada en Tótem 02 Lab.
+// Su exactitud en este montaje queda por comprobar con buffers de referencia.
+#define PH_SLOPE       0.003848
+#define PH_INTERCEPT   0.424346
 
 // ========================================
 // CONFIGURACIÓN DE PUBLICACIÓN

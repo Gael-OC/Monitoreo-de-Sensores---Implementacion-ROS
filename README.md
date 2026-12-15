@@ -264,7 +264,7 @@ python3 calibracion_ph.py
 4. Repetir para pH 6.86 y 9.18
 5. Presionar **Enter** → calcula regresión lineal → genera bloque para `config.h`
 
-**Calibración actual (2026-03-13):**
+**Referencia histórica del 13 de marzo de 2026**
 
 | Buffer | Voltaje medido | Notas |
 |---|---|---|
@@ -273,7 +273,7 @@ python3 calibracion_ph.py
 | pH 9.18 | 2127 mV | Buffer alcalino |
 
 ```c
-// config.h — calibrado 2026-03-13
+// Ejemplo histórico del 13 de marzo de 2026
 #define PH_SLOPE       0.003780
 #define PH_INTERCEPT   1.152729
 ```
@@ -321,10 +321,10 @@ sensores/
 |---|---|---|
 | `ADC_PH_CHANNEL` | `ADC_CHANNEL_0` (GPIO36) | Canal ADC sensor pH |
 | `ADC_TEMP_CHANNEL` | `ADC_CHANNEL_3` (GPIO39) | Canal ADC temperatura |
-| `PH_SLOPE` | `0.003780` | Pendiente regresión pH (cal. 2026-03-13) |
-| `PH_INTERCEPT` | `1.152729` | Intercepto regresión pH (cal. 2026-03-13) |
+| `PH_SLOPE` | `0.003848` | Pendiente de pH usada en Tótem 02 Lab |
+| `PH_INTERCEPT` | `0.424346` | Intercepto de pH usado en Tótem 02 Lab |
 | `TEMP_OFFSET_CAL` | `-0.7` | Offset calibración temperatura |
-| `PUBLISH_INTERVAL_MS` | `4000` | Publicación cada 4 segundos |
+| `PUBLISH_INTERVAL_MS` | `60000` | Publicación al iniciar y luego cada minuto |
 | `MOTOR_IN1_PIN` | `GPIO25` | PWM motor izquierda |
 | `MOTOR_IN2_PIN` | `GPIO26` | PWM motor derecha |
 
