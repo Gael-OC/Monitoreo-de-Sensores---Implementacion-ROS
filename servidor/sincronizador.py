@@ -9,13 +9,14 @@ normal: `equipos`, `ultima_lectura` (1 doc sobrescrito por nodo) y `horas`
 import logging
 import threading
 import time
+from zoneinfo import ZoneInfo
 
 from pymongo import MongoClient, ReplaceOne
 from pymongo.errors import BulkWriteError, DuplicateKeyError, PyMongoError
 
 from .almacen import AlmacenSQLite
 from .configuracion import Configuracion
-from .modelo import a_iso, ahora_utc
+from .modelo import a_iso, ahora_utc, parsear_iso
 
 logger = logging.getLogger(__name__)
 
@@ -38,15 +39,37 @@ def _redondear(metrica: str, valor):
     return round(float(valor), dec)
 
 
-def preparar_para_atlas(tipo: str, doc: dict) -> tuple[dict, dict]:
+def _hora_local(timestamp_iso: str | None, zona_horaria: str) -> str | None:
+    if not timestamp_iso:
+        return None
+    try:
+        return parsear_iso(timestamp_iso).astimezone(ZoneInfo(zona_horaria)).strftime('%Y-%m-%d %H:%M')
+    except Exception:
+        return None
+
+
+def preparar_para_atlas(
+    tipo: str,
+    doc: dict,
+    *,
+    alias: str | None = None,
+    zona_horaria: str = 'America/Santiago',
+) -> tuple[dict, dict]:
     """Arma el documento compacto y legible en MongoDB Atlas.
 
-    Pone `temperatura`, `ph` y el resto de métricas redondeadas al principio del
-    documento para que cualquier persona las lea al abrir Atlas/Compass, sin
-    perder el detalle completo en `resumen` o `mediciones`.
+    Pone `alias`, `hora_local`, `temperatura`, `ph` y el resto de métricas
+    redondeadas al principio del documento para que cualquier persona las lea al
+    abrir Atlas/Compass, sin perder el detalle completo en `resumen` o `mediciones`.
     """
     revision = doc.get('_revision') or f'{time.time_ns():020d}'
     limpio: dict = {'_id': doc['_id']}
+
+    if tipo in ('horas', 'ultima_lectura', 'horas_sin_fecha') and alias:
+        limpio['alias'] = alias
+    if tipo in ('horas', 'ultima_lectura'):
+        hora_loc = _hora_local(doc.get('timestamp'), zona_horaria)
+        if hora_loc:
+            limpio['hora_local'] = hora_loc
 
     for campo in ('gateway_id', 'nodo', 'timestamp', 'contexto'):
         if campo in doc:
@@ -142,8 +165,8 @@ class SincronizadorAtlas:
         self.coleccion('ultima_lectura').create_index([('gateway_id', 1), ('nodo', 1)])
 
     @staticmethod
-    def preparar(tipo: str, doc: dict) -> tuple[dict, dict]:
-        return preparar_para_atlas(tipo, doc)
+    def preparar(tipo: str, doc: dict, *, alias: str | None = None, zona_horaria: str = 'America/Santiago') -> tuple[dict, dict]:
+        return preparar_para_atlas(tipo, doc, alias=alias, zona_horaria=zona_horaria)
 
     def subir_documento(self, tipo: str, doc: dict) -> None:
         self.conectar()
@@ -191,9 +214,26 @@ class SincronizadorAtlas:
 
         lote = almacen.pendientes_atlas()
         subidos = 0
+        aliases: dict[tuple[str, str], str] = {}
+
+        def _alias(doc: dict) -> str | None:
+            gw, nd = doc.get('gateway_id'), doc.get('nodo')
+            if not gw or not nd:
+                return None
+            par = (gw, nd)
+            if par not in aliases:
+                aliases[par] = almacen.equipo(gw, nd).get('alias') or nd
+            return aliases[par]
+
         for tipo in {fila[0] for fila in lote}:
             filas = [f for f in lote if f[0] == tipo]
-            operaciones = [ReplaceOne(*self.preparar(tipo, f[2]), upsert=True) for f in filas]
+            operaciones = [
+                ReplaceOne(
+                    *self.preparar(tipo, f[2], alias=_alias(f[2]), zona_horaria=self.config.zona_horaria),
+                    upsert=True,
+                )
+                for f in filas
+            ]
             try:
                 self.coleccion(tipo).bulk_write(operaciones, ordered=False)
             except BulkWriteError as error:
@@ -210,7 +250,13 @@ class SincronizadorAtlas:
         ultimas_subidas = 0
         if ultimas:
             marca = a_iso(ahora_utc())
-            operaciones = [ReplaceOne(*self.preparar('ultima_lectura', f[2]), upsert=True) for f in ultimas]
+            operaciones = [
+                ReplaceOne(
+                    *self.preparar('ultima_lectura', f[2], alias=_alias(f[2]), zona_horaria=self.config.zona_horaria),
+                    upsert=True,
+                )
+                for f in ultimas
+            ]
             try:
                 self.coleccion('ultima_lectura').bulk_write(operaciones, ordered=False)
             except BulkWriteError as error:

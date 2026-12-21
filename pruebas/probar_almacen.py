@@ -114,8 +114,10 @@ class PruebasAlmacen(unittest.TestCase):
         from servidor.sincronizador import preparar_para_atlas
         self.almacen.registrar_lectura(self._lectura(0, ph=7.123456), preservar_contexto=True)
         hora = self.almacen.documentos('horas')[0]
-        _, doc_h = preparar_para_atlas('horas', hora)
-        claves_inicio = list(doc_h.keys())[:8]
+        _, doc_h = preparar_para_atlas('horas', hora, alias='Estanque Norte', zona_horaria='America/Santiago')
+        claves_inicio = list(doc_h.keys())[:10]
+        self.assertEqual(doc_h['alias'], 'Estanque Norte')
+        self.assertIn('hora_local', claves_inicio)
         self.assertIn('ph', claves_inicio)
         self.assertIn('temperatura', claves_inicio)
         self.assertEqual(doc_h['ph'], 7.12)

@@ -6,22 +6,26 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-21` (Fase 4 desplegada en `lab-pc`; 3 de 4 ESP32 migrados a MQTT v2 con MongoDB Atlas simplificado).
+- **Última actualización:** `2026-12-21` (Diseño visual original restaurado y verificado en `:8443`, `240AC460C8E0` retirado, y `alias` + `hora_local` activos en MongoDB Atlas).
 - **Estado del laboratorio (`lab-pc`, `100.123.194.120`):**
-  - Wi-Fi estable con `disable_lps_deep=y`: **0 errores `rtw88`** desde `2026-12-21 14:36:00 -03` (>3,5 horas). `usb-hotspot.service` corregido para evitar el reinicio doble al arrancar.
-  - **Servicios v2 activos** en `/home/lab-ros/microalgas-v2` (`microalgas-recolector`, `microalgas-panel` en `:8002`, `mosquitto` 2.0.18 con usuarios `recolector`, `nodo_a842`, `nodo_08d1`, `nodo_14c1` y `max_packet_size 16384`).
+  - Wi-Fi estable con `disable_lps_deep=y`: **0 errores `rtw88`** desde `2026-12-21 14:36:00 -03`. `usb-hotspot.service` corregido sin reinicio doble.
+  - **Servicios v2 activos** en `/home/lab-ros/microalgas-v2` (`microalgas-recolector`, `microalgas-panel` `:8002`, `mosquitto` 2.0.18).
   - **Dashboard por Tailscale:**
-    - v2 (nuevo, 3 nodos migrados): `https://lab-pc.tail44b08c.ts.net:8443`
-    - v1 (actual, para `CC7B5CF1E3CC`): `https://lab-pc.tail44b08c.ts.net`
-  - **MongoDB Atlas (`Microalgas-lab`, prefijo `microalgas_v2_`):** documentos planos y legibles con `temperatura`, `ph` y demás métricas redondeadas en la raíz (`microalgas_v2_equipos`: 3, `microalgas_v2_ultima_lectura`: 3, `microalgas_v2_horas`: 1 cierre `20:00Z` con `muestras: 26`, `microalgas_v2_horas_sin_fecha`: 2; **0 minutos subidos**).
+    - v2 (nuevo, **diseño visual original restaurado**, 3 nodos): `https://lab-pc.tail44b08c.ts.net:8443`
+    - v1 (anterior, temporal mientras `CC7B5CF1E3CC` siga sin USB): `https://lab-pc.tail44b08c.ts.net`
+  - **MongoDB Atlas (`Microalgas-lab`, prefijo `microalgas_v2_`):** documentos planos con **`alias`, `hora_local`, `temperatura`, `ph`** y demás métricas redondeadas en la raíz (`microalgas_v2_equipos`: 3, `microalgas_v2_ultima_lectura`: 3, `microalgas_v2_horas`: 4 cierres `20:00Z`/`21:00Z` cubriendo los 3 nodos, `microalgas_v2_horas_sin_fecha`: 2; **0 minutos subidos**). **`240AC460C8E0` eliminado** de Atlas, SQLite v1 y `MONITOR_DEVICE_IDS` (respaldo en `~/microalgas-backups/retiro-240AC460C8E0-20261221T215716Z/`).
   - **Nodos ESP32:**
-    - **`A842E3484AC0` (Multiparámetro):** **v2 MQTT activo**, `rssi -51 dBm`, `T=32,9 °C`, `pH=7,34`. Respaldo: `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/`.
-    - **`08D1F9261810` (Tótem 02 Lab, ESP32 clásico):** **v2 MQTT activo**, `rssi -69 dBm`, `T=31,6 °C`, `pH=8,92` (`1725 / 2207 mV`). Respaldo: `~/microalgas-backups/v2-08D1F9261810-20261221T204857Z/` (region-verified OK excepto `nvs` por reinicios).
-    - **`14C19F28A928` (Tótem 1, ESP32-S3 16 MB):** **v2 MQTT activo**, `rssi -45 dBm`, `T=74,4 °C` / `pH=12,50` (`3137 mV`, marcado correctamente `calidad: "sospechosa"`, `error: "ADC_SATURADO"`). Respaldo: `~/microalgas-backups/v2-14C19F28A928-20261221T210525Z/` (`0x0..0x200000` verificado bit-a-bit).
-    - **`CC7B5CF1E3CC`:** sigue estable en v1 (ROS / `smart-agent`) hasta identificar su puerto USB físicamente.
-  - *Nota de diseño del panel (pedido del usuario `2026-12-21`):* el panel funcional de Fase 2 es temporal; al final se **restaurará el diseño visual original** (`legado-ros:monitoring/static/`: microalga ASCII, topología SVG, escala de pH, señales en vivo) conectado a la API v2 (tarea `4.10`).
-- **Fase activa:** **Fase 4 — Cierre físico y pendientes de hardware (`CC7B5CF1E3CC`, ADS1115 y diseño visual `4.10`).**
-- **Próximo paso exacto a ejecutar:** Identificar físicamente el puerto USB de `CC7B5CF1E3CC` (tarea `4.6`), revisar el ciclo de retención v1 de 24 h después del `2026-12-22 15:40 UTC` (tarea `0.6`), diagnosticar eléctricamente los `3137 mV` de Tótem 1 (`14C19F28A928`) y, cuando lleguen los conversores **ADS1115**, completar la validación de `adc_externo.c` (tarea `4.7`). Cuando el usuario lo pida al final, restaurar el diseño visual original (tarea `4.10`).
+    - **`A842E3484AC0` (Multiparámetro):** **v2 MQTT activo**, `20:00Z` (26 muestras) y `21:00Z` (60 muestras) en Atlas. Respaldo: `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/`.
+    - **`08D1F9261810` (Tótem 02 Lab, ESP32 clásico):** **v2 MQTT activo**, `21:00Z` (56 muestras) en Atlas. Respaldo: `~/microalgas-backups/v2-08D1F9261810-20261221T204857Z/`.
+    - **`14C19F28A928` (Tótem 1, ESP32-S3 16 MB):** **v2 MQTT activo**, `21:00Z` (53 muestras, `calidad: "sospechosa"`, `error: "ADC_SATURADO"` por `3137 mV`). Respaldo: `~/microalgas-backups/v2-14C19F28A928-20261221T210525Z/`.
+    - **`CC7B5CF1E3CC`:** sigue en v1 (ROS / `smart-agent`) hasta que pueda conectarse por USB.
+    - **`240AC460C8E0`:** **retirado definitivamente** (respaldo local en `lab-pc`, `0` registros restantes).
+- **Fase activa:** **En espera de hardware / intervención física** (`CC7B5CF1E3CC` por USB, revisión eléctrica de Tótem 1, conversores **ADS1115**, Raspberry Pi).
+- **Próximo paso exacto cuando llegue hardware o el usuario decida:**
+  1. Decidir si al escalar a **20 lugares × 20 nodos (400 nodos)** se migra `horas` a **bucket diario (`dias`, 1 doc/nodo/día)** o **Time Series nativa** en MongoDB Atlas (y si se añade colección `lugares`).
+  2. Cuando se pueda conectar `CC7B5CF1E3CC` por USB → migrarlo a v2 (tarea `4.6`), respaldar y retirar `monitor_v1_*` + `smart-agent` (Fase 7).
+  3. Revisar eléctricamente los `3137 mV` de Tótem 1 (`14C19F28A928`).
+  4. Al llegar los **ADS1115** → validar `adc_externo.c` (tarea `4.7`). Al llegar la **Raspberry Pi** → Fase 5.
 - **Cómo debe trabajar el próximo agente/sesión:**
   1. Leer solo esta sección, la **Fase activa** y la última entrada de la **§ Bitácora de ejecución**.
   2. Ejecutar **un paso o un bloque chico por vez**, probarlo, marcar `[x]` aquí y actualizar **Punto de reanudación actual**.
@@ -248,7 +252,7 @@ Monitoreo-Microalgas/
 - [ ] `4.7` Cuando lleguen los **ADS1115**: completar `adc_externo.c`, probar en banco con multímetro y buffers, y activar `USAR_ADC_EXTERNO = 1` en un perfil piloto.
 - [x] `4.8` Corregir arranque doble de `usb-hotspot.service` en `lab-pc` (comprueba UUID activo antes de ejecutar `nmcli connection up`; respaldo en `~/microalgas-backups/usb-hotspot.service.antes-v2`) y confirmar estabilidad de `rtw88_8821au` (`0` errores desde `14:36 -03`).
 - [x] `4.9` *(Pulido menor Mosquitto)* `chown mosquitto:mosquitto` + `chmod 600` en `/etc/mosquitto/usuarios_microalgas.pwd` y reemplazo de `message_size_limit` por `max_packet_size 16384`.
-- [ ] `4.10` *(Diseño del panel — pendiente para el cierre visual)* Restaurar el diseño visual original de `legado-ros:monitoring/static/` (microalga ASCII, topología SVG, escala de pH, señales en vivo y modo pared) conectado a la API v2 `/api/v1/nodos` y `/api/v1/historial`.
+- [x] `4.10` *(Diseño del panel)* Restaurado el diseño visual original de `legado-ros:monitoring/static/` (microalga ASCII, topología SVG, escala de pH, señales en vivo, `Nodos` con botón `Medir`, `Historial` y `Modo pared`) conectado a la API v2 `/api/v1/nodos`, `/api/v1/historial` y `/api/v1/exportar.csv` (verificado visualmente: 0 errores de consola y 0/44 fallos de red).
 
 ---
 
@@ -351,3 +355,10 @@ Si abres un chat nuevo, basta con pegar algo como:
   - **Validación real de calidad:** reportó `calidad: "sospechosa"`, `error: "ADC_SATURADO"` en ambos canales (`3137 mV` → `T=74,4 °C`, `pH=12,50`).
 - **Higiene y red:** `usb-hotspot.service` actualizado (sin reinicio doble, backup previo), Mosquitto (`chown mosquitto:mosquitto`, `chmod 600`, `max_packet_size 16384`), copia temporal `credenciales_local.h` eliminada (quedan `creds/<MAC>.h` en `0600`), alias asignados (`Multiparámetro`, `Tótem 02 Lab`, `Tótem 1`). `CC7B5CF1E3CC` sigue intacto en v1; `rtw88` mantiene `0` errores desde `14:36 -03`.
 - **Pendientes:** identificar USB de `CC7B5CF1E3CC` (`4.6`), revisión eléctrica de Tótem 1 (`3137 mV`), ciclo v1 de retención 24 h (`0.6`, después del `2026-12-22 15:40Z`), ADS1115 (`4.7`), restaurar diseño visual original (`4.10`) y Fases 5–7.
+
+### 2026-12-21 — Diseño original restaurado, `240AC460C8E0` retirado y `alias` + `hora_local` en Atlas
+- **Retiro de `240AC460C8E0`:** respaldadas `1.238` filas de SQLite v1 y `monitoring/.env` en `~/microalgas-backups/retiro-240AC460C8E0-20261221T215716Z/` (`0600`, SHA-256). Eliminado de SQLite v1 (`0` restantes), de `MONITOR_DEVICE_IDS` en `.env` (`monitoring-collector` y `monitoring-web` reiniciados, `smart-agent` intacto) y de MongoDB Atlas (`monitor_v1_devices`: 1, `monitor_v1_latest`: 1, `monitor_v1_hours`: 127, `monitor_v1_minutes`: 973; verificado `0` restantes en las 4 colecciones).
+- **Atlas más legible (`servidor/sincronizador.py`):** agregados `alias` y `hora_local` (`America/Santiago`) al principio de `horas`, `ultima_lectura` y `horas_sin_fecha` (`alias`). Verificado en vivo tras cierre `22:00Z` (**4 docs en `microalgas_v2_horas`**: `Multiparámetro` `17:00` y `18:00`, `Tótem 02 Lab` `18:00`, `Tótem 1` `18:00`). Suite local **25/25 OK**.
+- **Diseño original restaurado (`servidor/panel/`):** portados `style.css`, `calendario.svg`, `chevron.svg`, `index.html`, `nodos.html`, `historial.html`, `pared.html` y `js/{comun,buscador,app,pared}.js` desde `refs/tags/legado-ros:monitoring/static/` hacia la API v2 en español (CSP limpio, botón `Medir` en `/nodos`, aviso `ADC_SATURADO`, `node --check` OK en los 4 JS, cero referencias antiguas). Desplegado en `lab-pc` y verificado visualmente en `https://lab-pc.tail44b08c.ts.net:8443/` (0 errores de consola, 0/44 peticiones fallidas).
+- **Revisión de escala 20 lugares × 20 nodos (400 nodos):** se documenta la recomendación de **no** dividir por colección/lugar/nodo; mantener 1 sola BD con `lugares` (20 docs), `equipos` (400 docs), `ultima_lectura` (400 docs) y evaluar migrar `horas` a **bucket diario (`dias`, 1 doc/nodo/día → 146.000 docs/año vs 3,5 M)** o **Time Series nativa** cuando se apruebe escalar.
+- **Pendientes por falta de hardware o ventana:** `CC7B5CF1E3CC` (sin acceso USB), Tótem 1 (revisión eléctrica `3137 mV`), ADS1115 (`4.7`), Raspberry Pi (Fase 5) y retiro final de `monitor_v1_*` / `smart-agent` (Fase 7).
