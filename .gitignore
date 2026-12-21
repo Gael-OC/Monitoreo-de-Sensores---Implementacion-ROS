@@ -1,17 +1,16 @@
-# ============================================
-# 🔐 ARCHIVOS SENSIBLES - MÁXIMA PRIORIDAD
-# ============================================
-# Protección contra archivos .env en cualquier ubicación
+# ============================================================
+# SECRETOS Y CREDENCIALES (NUNCA SUBIR A GIT)
+# ============================================================
 **/.env
 **/.env.*
 !**/.env.example
 !**/.env.template
-**/.env.local
-**/.env.production
-**/.env.development
-**/.env.test
+!config/ejemplo.env
+config/local.env
+config/estanques.json
+config/mosquitto/usuarios.pwd
+config/mosquitto/*.acl.local
 
-# Credenciales y secretos
 **/secrets.json
 **/credentials.json
 **/config.local.*
@@ -19,144 +18,62 @@
 **/*.key
 **/*.p12
 **/*.pfx
-**/serviceAccountKey.json
+**/credenciales_wifi.h
 **/wifi_config.h
+**/.wifi-sdkconfig.defaults
+**/.claves
+**/.calibraciones
 
-
-# Archivos de configuración con credenciales
-**/database.ini
-**/db.config
-**/.password
-config.ini
-secrets.yaml
-.claves
-.calibraciones
-
-# ============================================
-# 🐍 PYTHON (Análisis de Datos / Backend)
-# ============================================
+# ============================================================
+# PYTHON
+# ============================================================
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
 *.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
-venv/
-env/
-ENV/
-.venv/
-virtualenv/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-*.ipynb_checkpoints/
-.jupyter/
-*.nb.html
-
-# PyCharm
-.idea/
-
-# VS Code
-.vscode/
-*.code-workspace
-
-# Pytest
 .pytest_cache/
 .coverage
-htmlcov/
-.tox/
+.venv/
+venv/
 
-# Data files (común en análisis de datos)
-*.csv
-!microros-esp/partitions-edge.csv
-*.h5
-*.hdf5
-*.pkl
-*.pickle
-data/raw/**
-data/processed/**
-!data/.gitkeep
-
-# ============================================
-# 📱 ESP32 / PlatformIO
-# ============================================
-.pio/
-.pioenvs/
-.piolibdeps/
-.clang_complete
-.gcc-flags.json
-.vscode/c_cpp_properties.json
-.vscode/launch.json
-
-# ESP-IDF
+# ============================================================
+# FIRMWARE ESP32 (ESP-IDF)
+# ============================================================
+firmware/**/build/
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
 build/
 sdkconfig
 sdkconfig.old
+*.bin
+*.elf
+*.map
 
-# Archivos de respaldo locales
-*_backup.c
-*_backup.h
+# Tablas de particiones sí se versionan (son texto CSV)
+*.csv
+!firmware/**/*.csv
+!pruebas/**/*.csv
 
-# ============================================
-# 🌐 NODE.JS / DASHBOARD (React/Vue/Angular)
-# ============================================
-node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# Build outputs
-dist/
-dist-ssr/
-build/
-.next/
-out/
-.nuxt/
-.cache/
-
-# Package managers
-.yarn/
-.pnp.*
-package-lock.json # Opcional: descomenta si prefieres yarn
-yarn.lock # Opcional: descomenta si prefieres npm
-
-# ============================================
-# 📊 DATOS Y LOGS
-# ============================================
-*.log
-logs/
+# ============================================================
+# BASES DE DATOS, DATOS LOCALES Y RESPALDOS
+# ============================================================
+datos/
+respaldos/
+.monitoring/
+.local/
 *.sqlite
 *.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 *.db
 *.db-journal
+*.log
+logs/
 
-# MongoDB local
-data/db/
-mongo-data/
-dump/
-
-
-scripts/telegram/*.json
-
-# Portable monitor runtime
-.monitoring/
-
-# Generated WiFi defaults contain private credentials
-**/.wifi-sdkconfig.defaults
+# ============================================================
+# EDITORES Y SISTEMA OPERATIVO
+# ============================================================
+.DS_Store
+.idea/
+.vscode/
+*.swp
