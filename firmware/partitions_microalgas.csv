@@ -1,0 +1,8 @@
+# Tabla de particiones — Microalgas v2 (flash mínima: 4 MB)
+# Conserva exactamente los offsets de nvs, phy_init y factory de las placas actuales,
+# para permitir grabar solo tabla+app y revertir de forma segura.
+# Name,      Type, SubType, Offset,   Size
+nvs,         data, nvs,     0x9000,   0x6000
+phy_init,    data, phy,     0xf000,   0x1000
+factory,     app,  factory, 0x10000,  0x100000
+cola_horas,  data, nvs,     0x110000, 0x60000

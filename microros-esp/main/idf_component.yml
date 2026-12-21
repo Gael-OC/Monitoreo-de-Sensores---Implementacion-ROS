@@ -1,9 +1,0 @@
-dependencies:
-  idf:
-    version: ">=5.0"
-  espressif/ds18b20:
-    version: "*"
-  espressif/onewire_bus:
-    version: "*"
-  micro_ros_espidf_component:
-    path: "../components/micro_ros_espidf_component"

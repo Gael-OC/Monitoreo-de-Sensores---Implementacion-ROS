@@ -1,0 +1,38 @@
+{
+  "_comentario": "Ejemplo de mapa físico de estanques/nodos. Copia a config/estanques.json (no se sube a Git si incluye notas internas).",
+  "gateway": "lab-pc",
+  "nodos": {
+    "A842E3484AC0": {
+      "alias": "Multiparámetro",
+      "ubicacion": "Laboratorio",
+      "tipo": "multiparametro",
+      "contexto": "prueba_en_seco",
+      "intervalo_esperado_seg": 60,
+      "calibracion": "sin_calibrar"
+    },
+    "08D1F9261810": {
+      "alias": "Tótem 02 Lab",
+      "ubicacion": "Laboratorio",
+      "tipo": "analogico",
+      "contexto": "prueba_en_seco",
+      "intervalo_esperado_seg": 60,
+      "calibracion": "sin_calibrar"
+    },
+    "14C19F28A928": {
+      "alias": "Tótem 1 (S3)",
+      "ubicacion": "Laboratorio",
+      "tipo": "analogico",
+      "contexto": "prueba_en_seco",
+      "intervalo_esperado_seg": 60,
+      "calibracion": "sin_calibrar"
+    },
+    "CC7B5CF1E3CC": {
+      "alias": "Nodo Analógico 3",
+      "ubicacion": "Por identificar",
+      "tipo": "analogico",
+      "contexto": "prueba_en_seco",
+      "intervalo_esperado_seg": 60,
+      "calibracion": "sin_calibrar"
+    }
+  }
+}
