@@ -1,6 +1,6 @@
 # Calibración y limpieza de datos de prueba
 
-Mientras los sensores no estén calibrados ni sumergidos en cultivo real, las lecturas llevan `contexto: "prueba_en_seco"` y `calidad: "sin_calibrar"`. Esta guía explica cómo pasar a mediciones reales limpias.
+Los sensores sin calibrar o en pruebas en seco se registran con `contexto: "prueba_en_seco"` y `calidad: "sin_calibrar"`. Esta guía describe cómo calibrarlos y pasar a mediciones de cultivo.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ flowchart LR
 
 ## 4. Respaldar y limpiar datos de prueba
 
-Cuando ya quieras dejar la base de datos solo con muestras calibradas:
+Para dejar la base de datos únicamente con muestras calibradas:
 
 1. **Respaldar todo (SQLite + `.env` + SHA-256):**
    ```bash

@@ -1,6 +1,6 @@
-# Arquitectura del sistema — Guía clara para humanos
+# Arquitectura del sistema
 
-Este documento explica **cómo se conectan las piezas**, **qué hace cada archivo del código** y **cómo está organizada la base de datos** para escalar cómodamente hasta **20 lugares × 20 nodos (400 ESP32)**.
+Este documento describe cómo se conectan los componentes, qué hace cada archivo del código y cómo se organiza la base de datos para escalar hasta **20 lugares × 20 nodos (400 ESP32)**.
 
 ## 1. Vista general de los procesos en el PC o Raspberry Pi
 
@@ -52,7 +52,7 @@ flowchart TD
 
 ## 2. Qué hace cada archivo del servidor (`servidor/`)
 
-| Archivo | Responsabilidad en palabras simples |
+| Archivo | Responsabilidad |
 | --- | --- |
 | `configuracion.py` | Lee `config/local.env` (o variables de entorno). Define si corre en modo **`gateway`** (PC/RPi con SQLite y MQTT) o **`central`** (solo lee Atlas). |
 | `modelo.py` | Valida el formato de las lecturas y resúmenes horarios en español (`temperatura`, `ph`, `conductividad`, `tds`, `salinidad`, `orp`, `gravedad_especifica`). Excluye `ph` cuando la sonda está fuera del agua en `cultivo`. |

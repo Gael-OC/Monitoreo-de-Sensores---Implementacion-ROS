@@ -1,4 +1,4 @@
-# Firmware ESP32 — Monitoreo de Microalgas (sin ROS)
+# Firmware ESP32 — Monitoreo de Microalgas
 
 Código en **ESP-IDF (C)** organizado para que editar un pin, una calibración o sumar un sensor nuevo sea sencillo y no exija tocar la lógica de red ni de almacenamiento.
 
@@ -16,7 +16,7 @@ flowchart LR
 
 ## Carpetas
 
-- `comun/`: Wi-Fi (`802.11b/g`, sin imprimir contraseñas), reloj UTC, cola de 336 horas (14 días) en flash NVS (`cola_horas`), cliente MQTT con `Last Will` y armado de JSON en español.
+- `comun/`: Wi-Fi (`802.11b/g`, sin imprimir contraseñas), reloj UTC, cola de 336 horas (14 días) en flash NVS (`cola_horas`), cliente MQTT con `Last Will` y armado de JSON.
 - `sensores/`: drivers independientes (`adc_interno.c`, `adc_externo.c` para ADS1115 I2C, `multiparametro_rs485.c` para CWT-MS8-S) y `calibracion.c` separada del hardware.
 - `actuadores/`: reservado para el ciclo autónomo de inmersión/estanque de muestra de pH (Fase 6).
 - `perfiles/`: **un archivo `.h` corto por placa/configuración** (`esp32_clasico_multiparam.h`, `esp32_clasico_analogico.h`, `esp32_s3_analogico.h`) y el inventario físico [`pines_y_placas.md`](perfiles/pines_y_placas.md).

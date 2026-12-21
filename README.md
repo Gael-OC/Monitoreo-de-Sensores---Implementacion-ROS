@@ -1,9 +1,9 @@
-# Monitoreo de Microalgas (sin ROS)
+# Monitoreo de Microalgas
 
-Plataforma simple, modular y **100 % en español** para monitorear estanques de microalgas con nodos **ESP32** (clásico v1 y ESP32-S3), sensores analógicos (temperatura y pH; lista para **ADS1115 I2C**) y sensores multiparámetro (**CWT-MS8-S por RS485/Modbus**).
+Plataforma modular para monitorear estanques de microalgas con nodos **ESP32** (clásico y ESP32-S3), sensores analógicos (temperatura y pH, con soporte para **ADS1115 I2C**) y sensores multiparámetro (**CWT-MS8-S por RS485/Modbus**).
 
 - **Dashboard en producción (`lab-pc`, vía Tailscale):** `https://lab-pc.tail44b08c.ts.net`
-- **Estado del plan paso a paso:** [`docs/PLAN_REDESIGN_V2.md`](docs/PLAN_REDESIGN_V2.md)
+- **Hoja de ruta y avances:** [`docs/PLAN_REDESIGN_V2.md`](docs/PLAN_REDESIGN_V2.md)
 - **Respaldo del código antiguo con ROS 2:** rama y etiqueta git **`legado-ros`**
 
 ## Cómo funciona el sistema
@@ -97,7 +97,7 @@ sequenceDiagram
 | --- | --- |
 | [`config/`](config/) | Plantillas `ejemplo.env`, `estanques.ejemplo.json` y `mosquitto/microalgas.conf` |
 | [`firmware/`](firmware/) | Código ESP-IDF (C) para ESP32 v1 y S3, drivers, cola de 14 días y perfiles ([`firmware/README.md`](firmware/README.md)) |
-| [`servidor/`](servidor/) | Backend Python (MQTT, SQLite, Atlas Time Series, FastAPI) y panel web en español |
+| [`servidor/`](servidor/) | Backend Python (MQTT, SQLite, Atlas Time Series, FastAPI) y panel web |
 | [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh` y `grabar_esp32.sh` |
 | [`servicios/`](servicios/) | Unidades `systemd` para `microalgas-recolector` y `microalgas-panel` |
 | [`pruebas/`](pruebas/) | Pruebas unitarias e integración sin hardware ni Internet (`25/25 OK`) |
@@ -110,7 +110,7 @@ sequenceDiagram
 - [`docs/INSTALACION_RASPBERRY_PI.md`](docs/INSTALACION_RASPBERRY_PI.md) — Cómo desplegar una nueva ubicación con Raspberry Pi + monitor portátil.
 - [`docs/CALIBRACION.md`](docs/CALIBRACION.md) — Calibración con buffers (`4,01 / 6,86 / 9,18`) y limpieza segura de datos de prueba.
 - [`docs/OPERACION_Y_FALLAS.md`](docs/OPERACION_Y_FALLAS.md) — Diagnóstico rápido, respaldos, reversión y solución de fallas.
-- [`docs/PLAN_REDESIGN_V2.md`](docs/PLAN_REDESIGN_V2.md) — Checklist vivo por fases y bitácora de ejecución.
+- [`docs/PLAN_REDESIGN_V2.md`](docs/PLAN_REDESIGN_V2.md) — Hoja de ruta técnica y registro de avances.
 - [`docs/AUDITORIA_TECNICA.md`](docs/AUDITORIA_TECNICA.md) — Auditoría histórica del sistema anterior.
 
 ## Pruebas automáticas

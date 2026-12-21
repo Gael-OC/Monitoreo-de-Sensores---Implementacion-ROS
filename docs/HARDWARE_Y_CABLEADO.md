@@ -48,7 +48,7 @@ Ambos canales (`GPIO4` y `GPIO5`) reportan **`3137 mV`** exactos (`T=74,4 °C`, 
 2. Verificar relación del divisor de tensión y si la sonda está al aire.
 3. Comparar el voltaje medido con `diagnostico.ph_mv` y `diagnostico.temperatura_mv` en el panel / Atlas.
 
-## Cuando lleguen los conversores ADS1115
+## Conversor externo ADS1115 (opcional)
 1. Conectar `VDD` a `3,3 V`, `GND` común, `ADDR` a `GND` (`0x48`), `SDA`/`SCL` según la tabla.
 2. Verificar voltaje máximo en `A0` (temperatura) y `A1` (pH) `<= 3,3 V`.
 3. En el perfil `.h`, cambiar `USAR_ADC_INTERNO 0` y `USAR_ADC_EXTERNO 1`.
