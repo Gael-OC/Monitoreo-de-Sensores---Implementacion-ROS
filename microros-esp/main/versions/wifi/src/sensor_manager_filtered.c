@@ -1,3 +1,4 @@
+#include <math.h>
 /**
  * @file sensor_manager_filtered.c
  * @brief Implementación del gestor de sensores CON FILTRADO DE RUIDO
@@ -121,21 +122,31 @@ bool sensor_manager_init(void)
         return false;
     }
     
-    // Calibración del ADC
+    // Calibración del ADC según la familia de la placa.
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t cali_config = {
+        .unit_id = ADC_UNIT_1,
+        .chan = ADC_PH_CHANNEL,
+        .atten = ADC_ATTEN,
+        .bitwidth = ADC_WIDTH,
+    };
+    ret = adc_cali_create_scheme_curve_fitting(&cali_config, &adc_cali_handle);
+#else
     adc_cali_line_fitting_config_t cali_config = {
         .unit_id = ADC_UNIT_1,
         .atten = ADC_ATTEN,
         .bitwidth = ADC_WIDTH,
     };
     
-    if (adc_cali_create_scheme_line_fitting(&cali_config, &adc_cali_handle) == ESP_OK) {
+    ret = adc_cali_create_scheme_line_fitting(&cali_config, &adc_cali_handle);
+#endif
+    if (ret == ESP_OK) {
         ESP_LOGI(TAG, "Calibración ADC: OK");
     } else {
         ESP_LOGW(TAG, "Calibración ADC no disponible, usando valores RAW");
     }
     
-    ESP_LOGI(TAG, "Canal temperatura: GPIO39 (ADC1_CH3)");
-    ESP_LOGI(TAG, "Canal pH: GPIO36 (ADC1_CH0)");
+    ESP_LOGI(TAG, "Canales ADC1: temperatura=%d pH=%d", ADC_TEMP_CHANNEL, ADC_PH_CHANNEL);
     ESP_LOGI(TAG, "Filtro de ruido: MEDIANA de %d muestras", FILTER_NUM_SAMPLES);
     ESP_LOGI(TAG, "Sistema de sensores inicializado (VERSIÓN CON MEDIANA)");
     
@@ -170,7 +181,7 @@ float sensor_read_temperature(void)
     // Verificar que tengamos al menos algunas lecturas exitosas
     if (num_samples == 0) {
         ESP_LOGE(TAG, "Error: No se pudo leer temperatura");
-        return 0.0;
+        return NAN;
     }
     
     // Calcular MEDIANA de las muestras (más robusto que promedio)
@@ -178,7 +189,7 @@ float sensor_read_temperature(void)
     
     // Convertir a voltaje
     if (adc_cali_handle) {
-        adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv);
+        if (adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv) != ESP_OK) return NAN;
     } else {
         // Conversión manual si no hay calibración
         voltage_mv = raw * 3300 / 4095;
@@ -215,7 +226,7 @@ float sensor_read_ph(void)
     // Verificar que tengamos al menos algunas lecturas exitosas
     if (num_samples == 0) {
         ESP_LOGE(TAG, "Error: No se pudo leer pH");
-        return 7.0; // Valor neutro por defecto
+        return NAN;
     }
     
     // Calcular MEDIANA de las muestras (más robusto que promedio)
@@ -223,7 +234,7 @@ float sensor_read_ph(void)
     
     // Convertir a voltaje
     if (adc_cali_handle) {
-        adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv);
+        if (adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv) != ESP_OK) return NAN;
     } else {
         // Conversión manual si no hay calibración
         voltage_mv = raw * 3300 / 4095;
@@ -257,7 +268,7 @@ float sensor_read_ph_voltage_raw(void)
     
     if (num_samples == 0) {
         ESP_LOGE(TAG, "Error al leer pH raw");
-        return 0.0;
+        return NAN;
     }
     
     // Calcular MEDIANA de las muestras
@@ -265,7 +276,7 @@ float sensor_read_ph_voltage_raw(void)
     
     // Convertir a voltaje
     if (adc_cali_handle) {
-        adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv);
+        if (adc_cali_raw_to_voltage(adc_cali_handle, raw, &voltage_mv) != ESP_OK) return NAN;
     } else {
         // Conversión manual si no hay calibración
         voltage_mv = raw * 3300 / 4095;
@@ -277,7 +288,11 @@ float sensor_read_ph_voltage_raw(void)
 void sensor_manager_deinit(void)
 {
     if (adc_cali_handle) {
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+        adc_cali_delete_scheme_curve_fitting(adc_cali_handle);
+#else
         adc_cali_delete_scheme_line_fitting(adc_cali_handle);
+#endif
         adc_cali_handle = NULL;
     }
     

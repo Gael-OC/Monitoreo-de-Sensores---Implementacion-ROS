@@ -24,6 +24,10 @@ Firmware para ESP32 que lee el sensor dual **CWT-BL** (pH + temperatura) y publi
 
 ---
 
+> **Otra caja:** el nodo con sensor multiparámetro CWT-MS8-S (RS485/Modbus) está en `main/versions/multiparam/`. Ver [docs/MULTIPARAMETRO_CWT_MS8S.md](docs/MULTIPARAMETRO_CWT_MS8S.md).
+
+---
+
 ## 🏗️ Arquitectura
 
 ```

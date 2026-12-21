@@ -84,6 +84,7 @@ htmlcov/
 
 # Data files (común en análisis de datos)
 *.csv
+!microros-esp/partitions-edge.csv
 *.h5
 *.hdf5
 *.pkl

@@ -23,6 +23,24 @@ def emit(store, moment):
             'temperatura': {'value': round(23 + number + math.sin(phase), 2), 'unit': '°C'},
             'ph': {'value': round(7 + number * 0.1 + 0.2 * math.cos(phase), 2), 'unit': 'pH'},
         }, received_at=moment, source='simulation'))
+    # Caja multiparámetro (CWT-MS8-S): mismas señales más conductividad, TDS, etc.
+    device = 'ESP32-SIMULADO-MULTI'
+    if store.device(GATEWAY, device).get('expected_interval_seconds') is None:
+        store.update_device(GATEWAY, device, {
+            'alias': 'Multiparámetro simulado', 'location': 'Simulación local',
+            'expected_interval_seconds': 10,
+        })
+    phase = moment.timestamp() / 60
+    conductivity = round(1500 + 120 * math.sin(phase * 0.7))
+    store.ingest(reading(GATEWAY, device, {
+        'temperatura': {'value': round(24 + math.sin(phase), 2), 'unit': '°C'},
+        'ph': {'value': round(7.6 + 0.2 * math.cos(phase), 2), 'unit': 'pH'},
+        'conductividad': {'value': conductivity, 'unit': 'µS/cm'},
+        'tds': {'value': round(conductivity * 0.5), 'unit': 'ppm'},
+        'salinidad': {'value': round(conductivity * 0.0005, 2), 'unit': 'ppt'},
+        'orp': {'value': round(210 + 25 * math.sin(phase * 1.3)), 'unit': 'mV'},
+        'gravedad_especifica': {'value': round(1.000 + conductivity * 1e-6, 3), 'unit': ''},
+    }, received_at=moment, source='simulation'))
 
 
 def main():

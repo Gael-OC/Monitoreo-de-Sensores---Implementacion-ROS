@@ -13,8 +13,13 @@
 // =====================================
 
 // Canales ADC
+#if CONFIG_IDF_TARGET_ESP32S3
+#define ADC_TEMP_CHANNEL    ADC_CHANNEL_4  // GPIO5
+#define ADC_PH_CHANNEL      ADC_CHANNEL_3  // GPIO4
+#else
 #define ADC_TEMP_CHANNEL    ADC_CHANNEL_3  // GPIO39 (VN) - Temperatura
 #define ADC_PH_CHANNEL      ADC_CHANNEL_0  // GPIO36 (VP) - pH
+#endif
 #define ADC_ATTEN           ADC_ATTEN_DB_12
 #define ADC_WIDTH           ADC_BITWIDTH_12
 
@@ -115,8 +120,13 @@
 // ---- MOTOR 1 (cableado actual) ----
 // Pines GPIO para driver MINI 298 (con PWM directo en IN1/IN2)
 // ⚠️  No modificar: el cableado físico ya está listo con estos pines
-#define MOTOR_IN1_PIN        GPIO_NUM_25  // PWM dirección izquierda
-#define MOTOR_IN2_PIN        GPIO_NUM_26  // PWM dirección derecha
+#if CONFIG_IDF_TARGET_ESP32S3
+#define MOTOR_IN1_PIN        GPIO_NUM_15
+#define MOTOR_IN2_PIN        GPIO_NUM_16
+#else
+#define MOTOR_IN1_PIN        GPIO_NUM_25
+#define MOTOR_IN2_PIN        GPIO_NUM_26
+#endif
 #define MOTOR_EN_PIN         GPIO_NUM_14  // Enable del driver (HIGH = ON)
 
 // Configuración PWM para control de velocidad
@@ -138,9 +148,15 @@
 #define MOTOR_SPEED_DEFAULT  MOTOR_SPEED_FAST
 
 // ---- MOTOR 2 (pines reservados — pendiente de conexión) ----
+#if CONFIG_IDF_TARGET_ESP32S3
+#define MOTOR2_IN1_PIN       GPIO_NUM_17
+#define MOTOR2_IN2_PIN       GPIO_NUM_18
+#define MOTOR2_EN_PIN        GPIO_NUM_21
+#else
 #define MOTOR2_IN1_PIN       GPIO_NUM_27  // PWM dirección izquierda
 #define MOTOR2_IN2_PIN       GPIO_NUM_33  // PWM dirección derecha
 #define MOTOR2_EN_PIN        GPIO_NUM_32  // Enable del driver (HIGH = ON)
+#endif
 
 // Configuración PWM - Motor 2 (timer y canales independientes)
 #define MOTOR2_PWM_TIMER      LEDC_TIMER_1

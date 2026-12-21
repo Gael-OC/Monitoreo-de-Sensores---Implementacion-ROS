@@ -4,6 +4,7 @@
  */
 
 #include "../include/ros_publisher.h"
+#include "edge_ros.h"
 #include "../include/motor_controller.h"
 #include "../include/config.h"
 #include "../include/network_manager.h"
@@ -190,6 +191,7 @@ static void motor_cmd_callback(const void *msgin)
 static void ros_entities_destroy(void)
 {
     ESP_LOGI(TAG, "[Resilience] Destruyendo entidades ROS...");
+    edge_ros_stop(&node);
 
     // 1. Executor
     RCSOFTCHECK(rclc_executor_fini(&executor));
@@ -328,6 +330,7 @@ static bool ros_entities_create(void)
         goto create_fail;
     }
 
+    edge_ros_start(&node, &support.context, &allocator);
     initialized = true;
     ESP_LOGI(TAG, "[Resilience] Entidades ROS creadas. HEAP libre: %lu bytes",
              esp_get_free_heap_size());

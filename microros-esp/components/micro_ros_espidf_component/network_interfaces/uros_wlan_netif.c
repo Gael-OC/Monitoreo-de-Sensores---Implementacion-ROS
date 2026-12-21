@@ -44,7 +44,8 @@ static void event_handler(void* arg, esp_event_base_t event_base,
         } else {
             xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
         }
-        ESP_LOGI(TAG,"connect to the AP fail");
+        const wifi_event_sta_disconnected_t *event = event_data;
+        ESP_LOGW(TAG, "Wi-Fi desconectado, motivo=%u", event ? (unsigned)event->reason : 0);
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
         IP_ADDRESS[0] = esp_ip4_addr_get_byte(&event->ip_info.ip, 0);
@@ -79,11 +80,6 @@ static void wifi_init_sta(void)
             /* Forzar WPA2-PSK para hacer match con el Hotspot Legacy de la RPi */
             .threshold.authmode = WIFI_AUTH_WPA2_PSK,
 
-            /* Compatibilidad máxima con hotspots WPA2-PSK estándar.
-             * En ESP-IDF 5.x sin este campo, el driver puede rechazar
-             * APs que no anuncian WPA3 o que tienen PMF implícito. */
-            .threshold.authmode = WIFI_AUTH_WPA_WPA2_PSK,
-
             /* PMF deshabilitado: el hotspot NetworkManager (Ubuntu)
              * no siempre lo negocia correctamente con ESP32.
              * capable=false + required=false = PMF completamente off. */
@@ -92,33 +88,20 @@ static void wifi_init_sta(void)
                 .required = false,
             },
 
-#ifdef CONFIG_PM_ENABLE
-            .listen_interval = 5,
-            /* Listen interval for ESP32 station to receive beacon when WIFI_PS_MAX_MODEM is set.
-            Units: AP beacon intervals. Defaults to 3 if set to 0. */
-#endif //CONFIG_PM_ENABLE *
+
         },
     };
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
     ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config) );
-    ESP_ERROR_CHECK(esp_wifi_start() );
 
     // Parche crítico: Forzar modo Legacy (802.11b/g) para evitar crasheo
     // del driver Broadcom (error -52) en Raspberry Pi 400.
     // Desactiva 802.11n (High Throughput) que el ESP32 negocia por defecto.
     ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G));
 
-    ESP_LOGI(TAG, "wifi_init_sta finished (Legacy 802.11b/g mode).");
-
-#ifdef CONFIG_PM_ENABLE
-    ESP_LOGI(TAG, "esp_wifi_set_ps().");
-    esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
-    /* Call esp_wifi_set_ps(WIFI_PS_MIN_MODEM) to enable Modem-sleep minimum power save mode
-    or esp_wifi_set_ps(WIFI_PS_MAX_MODEM) to enable Modem-sleep maximum power save mode after
-    calling esp_wifi_init(). When station connects to AP, Modem-sleep will start.
-    When station disconnects from AP, Modem-sleep will stop. */
-#endif /* CONFIG_PM_ENABLE */
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    ESP_ERROR_CHECK(esp_wifi_start());
 
     /* Waiting until either the connection is established (WIFI_CONNECTED_BIT) or connection failed for the maximum
      * number of re-tries (WIFI_FAIL_BIT). The bits are set by event_handler() (see above) */
@@ -131,11 +114,9 @@ static void wifi_init_sta(void)
     /* xEventGroupWaitBits() returns the bits before the call returned, hence we can test which event actually
      * happened. */
     if (bits & WIFI_CONNECTED_BIT) {
-        ESP_LOGI(TAG, "connected to ap SSID:%s password:%s",
-                 ESP_WIFI_SSID, ESP_WIFI_PASS);
+        ESP_LOGI(TAG, "Wi-Fi conectado");
     } else if (bits & WIFI_FAIL_BIT) {
-        ESP_LOGI(TAG, "Failed to connect to SSID:%s, password:%s",
-                 ESP_WIFI_SSID, ESP_WIFI_PASS);
+        ESP_LOGW(TAG, "Wi-Fi sin conexión inicial");
     } else {
         ESP_LOGE(TAG, "UNEXPECTED EVENT");
     }

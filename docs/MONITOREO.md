@@ -1,5 +1,7 @@
 # Plataforma de monitoreo
 
+Para el estado del laboratorio, el diagnóstico y el procedimiento de activación y reversión del piloto, consulta la [auditoría técnica](AUDITORIA_TECNICA.md).
+
 El panel y el recolector son procesos independientes. El recolector necesita ROS 2 Jazzy; la API y sus pruebas funcionan sin ROS. Requisitos: Python 3.12+, SQLite con JSON1 y MongoDB existente. Raspberry Pi: usar Ubuntu 24.04 de 64 bits para mantener el entorno ROS; pendiente de validar con hardware ARM.
 
 ## Instalación
@@ -35,6 +37,14 @@ Abrir http://127.0.0.1:8001. Tres ESP32 simulados generan señales cada diez seg
 Cada gateway debe tener un `GATEWAY_ID` distinto y estable. SQLite vive por defecto en `.monitoring/gateway.sqlite3`; hacer copias con la API de backup de SQLite, no copiando solo el archivo mientras hay procesos activos. Cada gateway conserva únicamente su copia local; la API central combina módulos mediante MongoDB. Si MongoDB cae, el panel del gateway sigue mostrando sus propios datos y deja de recibir novedades de otros gateways.
 
 ## Frecuencia del ESP
+
+### Receptor de horas recuperadas
+
+`MONITOR_HOURLY_ONLY=1` guarda las últimas lecturas y los minutos nuevos en SQLite. Replica a MongoDB los resúmenes al cerrar la hora, además de los metadatos de dispositivos. Los minutos locales se eliminan pasada su ventana de 24 h cuando existe el resumen durable. Los pendientes del régimen anterior siguen su política original. El panel local continúa consultando SQLite.
+
+El firmware con respaldo publica la lectura en vivo en los tópicos existentes y usa `/sensor_hour_v1` (`Float64MultiArray`) y `/sensor_hour_ack_v1` (`String`) para recuperar horas por Wi-Fi. El arreglo incluye versión, tipo de módulo, MAC, ID de arranque, secuencia, inicio UTC, máscara de minutos, desbordes y los estadísticos por medición. El colector requiere que el dispositivo figure en `MONITOR_DEVICE_IDS`. El acuse identifica el segmento y sale después del commit de SQLite. Los reenvíos se deduplican y los segmentos que se solapan quedan contabilizados en `overlap_segments`. Una hora sin reloj confiable se preserva en `unplaced_hours` con fecha nula.
+
+El firmware reserva una partición NVS de 384 KiB a partir de `0x110000` y mantiene 336 horas cerradas. Guarda un punto de recuperación de la hora en curso cada cinco muestras. Si se llena, conserva los pendientes anteriores, registra nuevos descartes y sigue midiendo. Para actualizar una placa existente, verificar la MAC, la capacidad de su flash y el mapa de particiones real. Crear y verificar un respaldo privado de toda la flash. En la distribución de particiones comprobada para el piloto se puede escribir solo la tabla en `0x8000` y la aplicación en `0x10000`. La vuelta a la tabla y aplicación previas conserva las demás particiones. Verificar el procedimiento en un dispositivo antes de ampliarlo.
 
 El firmware del fork publica cada 60 segundos (`PUBLISH_INTERVAL_MS=60000`). La placa USB del laboratorio es `240AC460C8E0`; el otro ESP requiere una actualización independiente cuando esté disponible por USB. No se cambia el intervalo de comprobación de conectividad del Agent.
 

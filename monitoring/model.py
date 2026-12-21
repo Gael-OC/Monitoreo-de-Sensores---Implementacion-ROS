@@ -52,3 +52,32 @@ def analog_adapter(values, gateway_id, **kwargs):
         'ph': {'value': values[1], 'unit': 'pH'}}, source='analog_ros_v1', **kwargs)
     result['diagnostics'] = {'ph_voltage_mv': values[2]}
     return result
+
+
+def _mac_device_id(high, low):
+    for v in (high, low):
+        if v != int(v) or not 0 <= v <= 0xFFFFFF:
+            raise ValueError('MAC inválida')
+    return f'{int(high):06X}{int(low):06X}'
+
+def multiparam_adapter(values, gateway_id, **kwargs):
+    """Sensor multiparámetro CWT-MS8-S (topic /sensor_multiparam).
+
+    Nueve floats: temperatura, pH, TDS, ORP, salinidad, gravedad específica,
+    conductividad y la MAC en dos mitades de 24 bits (igual que el analógico).
+    """
+    if len(values) != 9:
+        raise ValueError('Se esperan exactamente nueve campos ROS')
+    if any(isinstance(v, bool) or not math.isfinite(v) for v in values):
+        raise ValueError('Array ROS inválido')
+    temperature, ph, tds, orp, salinity, gravity, conductivity = values[:7]
+    device_id = _mac_device_id(values[7], values[8])
+    return reading(gateway_id, device_id, {
+        'temperatura': {'value': temperature, 'unit': '°C'},
+        'ph': {'value': ph, 'unit': 'pH'},
+        'conductividad': {'value': conductivity, 'unit': 'µS/cm'},
+        'tds': {'value': tds, 'unit': 'ppm'},
+        'salinidad': {'value': salinity, 'unit': 'ppt'},
+        'orp': {'value': orp, 'unit': 'mV'},
+        'gravedad_especifica': {'value': gravity, 'unit': ''},
+    }, source='multiparam_ros_v1', **kwargs)

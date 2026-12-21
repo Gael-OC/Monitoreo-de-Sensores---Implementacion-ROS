@@ -14,6 +14,7 @@ if(NOT DEFINED SDKCONFIG_DEFAULTS)
         list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.defaults")
     endif()
 endif()
-list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/.wifi-sdkconfig.defaults")
+list(APPEND SDKCONFIG_DEFAULTS "${CMAKE_CURRENT_SOURCE_DIR}/sdkconfig.edge.defaults"
+     "${CMAKE_CURRENT_SOURCE_DIR}/.wifi-sdkconfig.defaults")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(hello_world)

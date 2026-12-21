@@ -1,5 +1,6 @@
 # Archivos de compilación ESP-IDF
 build/
+build-*/
 sdkconfig.old
 sdkconfig.defaults
 *.pyc

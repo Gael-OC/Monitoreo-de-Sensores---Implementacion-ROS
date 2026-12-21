@@ -14,6 +14,7 @@ from . import config
 from .model import iso, utcnow
 from .store import Store
 from .mongo import Central
+from .progress import read_progress
 
 store=Store(config.SQLITE_PATH)
 central=Central()
@@ -25,13 +26,19 @@ async def lifespan(app):
     def refresh_remote():
         global remote_snapshot
         while not stop.is_set():
-            remote_snapshot={kind:central.read(kind) for kind in ('devices','latest')}
+            devices = central.read('devices')
+            if stop.is_set():
+                return
+            remote_snapshot = {'devices': devices, 'latest': central.read('latest')}
             stop.wait(10)
     worker=threading.Thread(target=refresh_remote,daemon=True)
     worker.start()
-    yield
-    stop.set()
-    worker.join(timeout=9)
+    try:
+        yield
+    finally:
+        stop.set()
+        worker.join(timeout=9)
+        central.close()
 
 app=FastAPI(title='Monitoreo de microalgas',version='1.0.0',lifespan=lifespan)
 STATIC=Path(__file__).parent/'static'
@@ -90,7 +97,8 @@ def wall():
 
 @app.get('/healthz')
 def health():
-    return dict(store.health(),central_available=central.online,gateway_id=config.GATEWAY)
+    return dict(store.health(), central_available=central.online, gateway_id=config.GATEWAY,
+                collector=read_progress(store.path))
 
 @app.get('/api/v1/devices')
 def devices():

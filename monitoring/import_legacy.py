@@ -22,7 +22,7 @@ def main():
     seen=set()
     buffer=[]
     def flush():
-        with store.connect() as connection:
+        with store.connect(write=True) as connection:
             for value in buffer:
                 store.ingest(value,preserve_context=True,latest=False,connection=connection)
         buffer.clear()

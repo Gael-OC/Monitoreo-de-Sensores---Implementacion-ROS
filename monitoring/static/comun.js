@@ -6,18 +6,21 @@
   const TZ = 'America/Santiago';
   const POLL_SECONDS = 10;
   const DEFAULT_INTERVAL = 4; // Same default the API uses to compute `recent`.
-  const NAMES = { temperatura: 'Temperatura', temperature: 'Temperatura', ph: 'pH', oxygen: 'Oxígeno disuelto', oxigeno: 'Oxígeno disuelto', o2: 'Oxígeno disuelto' };
-  const SHORT = { temperatura: 'temp', temperature: 'temp', ph: 'ph', oxygen: 'o2', oxigeno: 'o2', o2: 'o2' };
+  const NAMES = { temperatura: 'Temperatura', temperature: 'Temperatura', ph: 'pH', conductividad: 'Conductividad', tds: 'TDS', salinidad: 'Salinidad', orp: 'ORP', gravedad_especifica: 'Gravedad específica', oxygen: 'Oxígeno disuelto', oxigeno: 'Oxígeno disuelto', o2: 'Oxígeno disuelto' };
+  const SHORT = { temperatura: 'temp', temperature: 'temp', ph: 'ph', conductividad: 'ec', tds: 'tds', salinidad: 'sal', orp: 'orp', gravedad_especifica: 'sg', oxygen: 'o2', oxigeno: 'o2', o2: 'o2' };
   const CONTEXTS = { dry_test: 'Prueba en seco', culture: 'En cultivo', unknown: 'Contexto desconocido' };
   const STATES = { ok: 'Recibiendo', late: 'Atrasado', stale: 'Sin datos recientes', waiting: 'Esperando señal' };
   const HIDDEN_KEY = 'microalgas.nodosOcultos';
   // Nodes on screen, in order, shared by the panel and the wall in this browser.
   // Usually 2 to 4; never more than MAX_SHOWN, never the whole network at once.
   const SHOWN_KEY = 'microalgas.nodosEnPantalla', MAX_SHOWN = 10, DEFAULT_SHOWN = 4;
-  // Sensors the panel shows, in this order. Only temperature and pH are installed
-  // for now; add 'oxygen' here when the digital module arrives. Storage and the
-  // CSV keep every measurement regardless of this list.
-  const SHOWN = ['temperatura', 'temperature', 'ph'];
+  // Sensors the panel shows, in this order. Temperature and pH come from every
+  // node; conductivity, salinity and ORP only from the multiparameter (CWT-MS8-S)
+  // boxes. TDS and specific gravity are derived from conductivity/salinity, so
+  // they stay stored (and in the CSV) but are not shown. Add 'oxygen' here when
+  // that module arrives.
+  const SHOWN = ['temperatura', 'temperature', 'ph', 'conductividad', 'salinidad', 'orp'];
+  const DECIMALS = { ph: 2, gravedad_especifica: 3, conductividad: 0, tds: 0, orp: 0 };
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -45,7 +48,7 @@
     return Number(value).toLocaleString('es-CL', { minimumFractionDigits: digits ?? 0, maximumFractionDigits: digits ?? 2 });
   }
 
-  function decimals(key) { return key === 'ph' ? 2 : 1; }
+  function decimals(key) { return DECIMALS[key] ?? 1; }
   function label(key) { return NAMES[key] || key; }
   function short(key) { return SHORT[key] || key; }
   function isTemperature(key) { return key === 'temperatura' || key === 'temperature'; }
@@ -61,6 +64,7 @@
   function source(device) {
     const value = device.latest?.source || '';
     if (value.startsWith('analog')) return 'Analógico · ESP32';
+    if (value.startsWith('multiparam')) return 'Multiparámetro · ESP32';
     if (value === 'digital') return 'Digital · ESP32';
     if (value.startsWith('legacy')) return 'Historial importado';
     return 'ESP32';

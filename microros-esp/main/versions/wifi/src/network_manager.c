@@ -7,7 +7,7 @@
  *  - Verificación real de IP usando esp_netif.
  *  - Tarea FreeRTOS que monitorea la conexión de forma periódica.
  *  - Reconexión con la API nativa ESP-IDF (sin re-llamar a micro-ROS).
- *  - Reinicio de hardware tras superar el tiempo límite de reconexión.
+ *  - Reintentos sin reiniciar el ESP para preservar la adquisición local.
  *
  * Lo que NO hace este módulo:
  *  - Leer sensores.
@@ -33,7 +33,6 @@
 #include "esp_err.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
-#include "esp_system.h"         /* esp_restart() */
 
 /* micro-ROS helper (solo para la inicialización inicial) */
 #include <uros_network_interfaces.h>
@@ -135,9 +134,7 @@ static bool wifi_reconnect_once(void)
  *   [CONECTADO] ──── pérdida detectada ───▶ [RECONECTANDO]
  *       ▲                                        │
  *       └──────────── éxito ────────────────────┘
- *                                                │ supera WIFI_MAX_RECONNECT_TIME_MS
- *                                                ▼
- *                                         [esp_restart()]
+ * En una caída prolongada se sigue reintentando para no cortar la adquisición.
  *
  * @param arg No utilizado.
  */
@@ -166,24 +163,12 @@ static void wifi_monitor_task(void *arg)
         }
 
         /* ── Pérdida de conexión detectada ── */
-        disconnected_ms += WIFI_MONITOR_INTERVAL_MS;
+        if (disconnected_ms < WIFI_MAX_RECONNECT_TIME_MS) disconnected_ms += WIFI_MONITOR_INTERVAL_MS;
 
         ESP_LOGW(TAG,
                  "WiFi sin IP. Tiempo desconectado: %lu s / %lu s máx.",
                  (unsigned long)(disconnected_ms / 1000U),
                  (unsigned long)(WIFI_MAX_RECONNECT_TIME_MS / 1000U));
-
-        /* ¿Superamos el límite de tiempo sin WiFi? */
-        if (disconnected_ms >= WIFI_MAX_RECONNECT_TIME_MS) {
-            ESP_LOGE(TAG,
-                     "Timeout de reconexión superado (%lu s). "
-                     "Reiniciando el hardware para limpiar el estado del driver.",
-                     (unsigned long)(WIFI_MAX_RECONNECT_TIME_MS / 1000U));
-            /* Pequeña pausa para que el log se vuelque al buffer de serie. */
-            vTaskDelay(pdMS_TO_TICKS(200));
-            esp_restart();
-            /* (nunca se alcanza) */
-        }
 
         /* ── Intento de reconexión ── */
         ESP_LOGI(TAG, "Intentando reconectar al WiFi...");
@@ -197,7 +182,7 @@ static void wifi_monitor_task(void *arg)
             ESP_LOGW(TAG, "Reconexión fallida. Próximo intento en %u s.",
                      (unsigned)(WIFI_RETRY_DELAY_MS / 1000U));
             vTaskDelay(pdMS_TO_TICKS(WIFI_RETRY_DELAY_MS));
-            disconnected_ms += WIFI_RETRY_DELAY_MS;
+            if (disconnected_ms < WIFI_MAX_RECONNECT_TIME_MS) disconnected_ms += WIFI_RETRY_DELAY_MS;
         }
     }
     /* No se alcanza, pero buena práctica en FreeRTOS: */

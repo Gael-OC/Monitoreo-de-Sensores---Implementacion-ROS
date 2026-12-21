@@ -3,21 +3,48 @@ import logging
 import threading
 from datetime import datetime, timezone
 from pymongo import MongoClient, ReplaceOne
-from pymongo.errors import DuplicateKeyError, BulkWriteError
+from pymongo.errors import DuplicateKeyError, BulkWriteError, PyMongoError
 import time
 from . import config
 
 class Central:
     def __init__(self):
-        self.client = MongoClient(config.MONGO_URI, serverSelectionTimeoutMS=2000,
-                                  connectTimeoutMS=2000, socketTimeoutMS=4000) if config.MONGO_URI else None
-        self.db = self.client[config.MONGO_DB] if self.client is not None else None
+        self.uri = config.MONGO_URI
+        self.client = None
+        self.db = None
+        self.connection_lock = threading.Lock()
+        self.next_read_warning = 0.0
         self.online = False
+
+    def connect(self):
+        if self.db is not None or not self.uri:
+            return
+        with self.connection_lock:
+            if self.db is None:
+                client = MongoClient(
+                    self.uri, serverSelectionTimeoutMS=2000, connectTimeoutMS=2000,
+                    socketTimeoutMS=4000, timeoutMS=5000,
+                )
+                try:
+                    self.db = client[config.MONGO_DB]
+                except Exception:
+                    client.close()
+                    raise
+                self.client = client
+
+    def close(self):
+        with self.connection_lock:
+            if self.client is not None:
+                self.client.close()
+            self.client = None
+            self.db = None
+            self.online = False
 
     def collection(self, kind):
         return self.db[config.PREFIX+kind]
 
     def indexes(self):
+        self.connect()
         if self.db is None:
             return
         for kind in ('minutes','hours'):
@@ -38,6 +65,7 @@ class Central:
         return query,document
 
     def push(self, kind, doc):
+        self.connect()
         if self.db is None:
             raise ConnectionError('MongoDB no configurado')
         query,document=self.prepare(kind,doc)
@@ -46,25 +74,34 @@ class Central:
         except DuplicateKeyError:
             pass  # A newer replica won the race.
 
-    def read(self, kind, query=None):
-        if self.db is None:
-            return []
+    def read(self, kind, query=None, raise_on_failure=False):
         try:
+            self.connect()
+            if self.db is None:
+                return []
             rows=list(self.collection(kind).find(query or {}, {'expires_at':0}).limit(50000).max_time_ms(3000))
             self.online=True
             return rows
-        except Exception:
+        except PyMongoError as error:
             self.online=False
-            logging.warning('Almacenamiento central no disponible; se usa la copia local')
+            if raise_on_failure:
+                raise
+            if time.monotonic() >= self.next_read_warning:
+                logging.warning('Lectura central no disponible (%s); se usa la copia local', type(error).__name__)
+                self.next_read_warning = time.monotonic() + 300
             return []
 
     def sync_once(self, store):
+        self.connect()
         if self.db is not None:
             # Configuration changed in the central panel is applied by its gateway.
-            for remote in self.read('devices', {'gateway_id':config.GATEWAY}):
-                local=store.device(remote['gateway_id'],remote['device_id'])
-                if remote.get('updated_at','') > local.get('updated_at',''):
-                    with store.connect() as connection:
+            for remote in self.read('devices', {'gateway_id':config.GATEWAY}, True):
+                stored = store.device(remote['gateway_id'], remote['device_id'])
+                if remote.get('updated_at', '') <= stored.get('updated_at', ''):
+                    continue
+                with store.connect(write=True) as connection:
+                    local=store.device(remote['gateway_id'],remote['device_id'],connection=connection)
+                    if remote.get('updated_at','') > local.get('updated_at',''):
                         store.put(connection,'devices',remote)
         batch=store.pending()
         if self.db is None:
@@ -84,17 +121,37 @@ class Central:
                         raise
                 store.acknowledge_many([(kind,key,version) for _,key,_,version in rows])
         self.online=True
-        store.prune()
 
     def worker(self, store, stop):
         indexed=False
+        next_warning = 0.0
+        next_prune = 0.0
         while not stop.is_set():
+            if time.monotonic() >= next_prune:
+                next_prune = time.monotonic() + 60
+                try:
+                    store.prune()
+                except Exception as error:
+                    logging.warning('Limpieza local diferida (%s)', type(error).__name__)
+            if not self.uri:
+                stop.wait(10)
+                continue
+            stage = 'réplica'
             try:
                 if not indexed:
+                    stage = 'índices'
                     self.indexes()
                     indexed=True
+                    stage = 'réplica'
                 self.sync_once(store)
-            except Exception:
+            except Exception as error:
                 self.online=False
-                logging.warning('Sin sincronización central; pendientes conservados en SQLite')
+                if time.monotonic() >= next_warning:
+                    logging.warning('Sin sincronización central en %s (%s); revisar conexión y pendientes',
+                                    stage, type(error).__name__)
+                    next_warning = time.monotonic() + 300
+            else:
+                if next_warning:
+                    logging.info('Sincronización central recuperada')
+                    next_warning = 0.0
             stop.wait(10)
