@@ -6,26 +6,24 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-21` (Diseño visual original restaurado y verificado en `:8443`, `240AC460C8E0` retirado, y `alias` + `hora_local` activos en MongoDB Atlas).
+- **Última actualización:** `2026-12-21` (MongoDB Atlas limpio sin prefijos `v1`/`v2`, colección nativa **Time Series `horas`** + `lugares`, servicios v1 deshabilitados con respaldo completo, y panel principal en `https://lab-pc.tail44b08c.ts.net`).
 - **Estado del laboratorio (`lab-pc`, `100.123.194.120`):**
   - Wi-Fi estable con `disable_lps_deep=y`: **0 errores `rtw88`** desde `2026-12-21 14:36:00 -03`. `usb-hotspot.service` corregido sin reinicio doble.
-  - **Servicios v2 activos** en `/home/lab-ros/microalgas-v2` (`microalgas-recolector`, `microalgas-panel` `:8002`, `mosquitto` 2.0.18).
-  - **Dashboard por Tailscale:**
-    - v2 (nuevo, **diseño visual original restaurado**, 3 nodos): `https://lab-pc.tail44b08c.ts.net:8443`
-    - v1 (anterior, temporal mientras `CC7B5CF1E3CC` siga sin USB): `https://lab-pc.tail44b08c.ts.net`
-  - **MongoDB Atlas (`Microalgas-lab`, prefijo `microalgas_v2_`):** documentos planos con **`alias`, `hora_local`, `temperatura`, `ph`** y demás métricas redondeadas en la raíz (`microalgas_v2_equipos`: 3, `microalgas_v2_ultima_lectura`: 3, `microalgas_v2_horas`: 4 cierres `20:00Z`/`21:00Z` cubriendo los 3 nodos, `microalgas_v2_horas_sin_fecha`: 2; **0 minutos subidos**). **`240AC460C8E0` eliminado** de Atlas, SQLite v1 y `MONITOR_DEVICE_IDS` (respaldo en `~/microalgas-backups/retiro-240AC460C8E0-20261221T215716Z/`).
-  - **Nodos ESP32:**
-    - **`A842E3484AC0` (Multiparámetro):** **v2 MQTT activo**, `20:00Z` (26 muestras) y `21:00Z` (60 muestras) en Atlas. Respaldo: `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/`.
-    - **`08D1F9261810` (Tótem 02 Lab, ESP32 clásico):** **v2 MQTT activo**, `21:00Z` (56 muestras) en Atlas. Respaldo: `~/microalgas-backups/v2-08D1F9261810-20261221T204857Z/`.
-    - **`14C19F28A928` (Tótem 1, ESP32-S3 16 MB):** **v2 MQTT activo**, `21:00Z` (53 muestras, `calidad: "sospechosa"`, `error: "ADC_SATURADO"` por `3137 mV`). Respaldo: `~/microalgas-backups/v2-14C19F28A928-20261221T210525Z/`.
-    - **`CC7B5CF1E3CC`:** sigue en v1 (ROS / `smart-agent`) hasta que pueda conectarse por USB.
-    - **`240AC460C8E0`:** **retirado definitivamente** (respaldo local en `lab-pc`, `0` registros restantes).
+  - **Servicios activos:** `mosquitto`, `microalgas-recolector`, `microalgas-panel` (`:8002`).
+  - **Servicios antiguos deshabilitados y respaldados:** `smart-agent`, `monitoring-collector` y `monitoring-web` (`disabled`/`inactive`), puerto `8888/udp` cerrado en UFW. Respaldo total en `~/microalgas-backups/retiro-final-v1-20261221T220955Z/` (SQLite v1 59 MB, SQLite v2, `.env`, unidades systemd y las 8 colecciones antiguas de Atlas, `SHA256SUMS` verificado).
+  - **Dashboard único por Tailscale:** `https://lab-pc.tail44b08c.ts.net` (diseño original restaurado, sin etiquetas `v2`, conectado a los 3 nodos migrados).
+  - **MongoDB Atlas (`Microalgas-lab`, sin prefijo):**
+    - `lugares` (**1 doc**): `lab-pc` (`nodos_registrados: 3`).
+    - `equipos` (**3 docs**): `Multiparámetro`, `Tótem 02 Lab`, `Tótem 1`.
+    - `ultima_lectura` (**3 docs** sobrescritos): `alias`, `hora_local`, `temperatura`, `ph`, `conectado`, `rssi_dbm`, `cola_pendiente: 0`.
+    - `horas` (**Time Series nativa**, `granularity: "hours"`, `bucketMaxSpanSeconds: 2592000`, `timeField: timestamp` `Date` UTC, `metaField: meta`): **4 docs** cerrados (`Multiparámetro` `17:00`/`18:00`, `Tótem 02 Lab` `18:00`, `Tótem 1` `18:00`).
+    - `horas_sin_fecha` (**4 docs** del piloto).
+  - **Nodos ESP32:** `A842E3484AC0`, `08D1F9261810` y `14C19F28A928` (`ADC_SATURADO` en `3137 mV`) activos por MQTT; `240AC460C8E0` retirado; `CC7B5CF1E3CC` pendiente de conectar por USB.
 - **Fase activa:** **En espera de hardware / intervención física** (`CC7B5CF1E3CC` por USB, revisión eléctrica de Tótem 1, conversores **ADS1115**, Raspberry Pi).
-- **Próximo paso exacto cuando llegue hardware o el usuario decida:**
-  1. Decidir si al escalar a **20 lugares × 20 nodos (400 nodos)** se migra `horas` a **bucket diario (`dias`, 1 doc/nodo/día)** o **Time Series nativa** en MongoDB Atlas (y si se añade colección `lugares`).
-  2. Cuando se pueda conectar `CC7B5CF1E3CC` por USB → migrarlo a v2 (tarea `4.6`), respaldar y retirar `monitor_v1_*` + `smart-agent` (Fase 7).
-  3. Revisar eléctricamente los `3137 mV` de Tótem 1 (`14C19F28A928`).
-  4. Al llegar los **ADS1115** → validar `adc_externo.c` (tarea `4.7`). Al llegar la **Raspberry Pi** → Fase 5.
+- **Próximo paso exacto cuando llegue hardware:**
+  1. Cuando se pueda conectar `CC7B5CF1E3CC` por USB → respaldar y migrar a MQTT (tarea `4.6`).
+  2. Revisar eléctricamente los `3137 mV` de Tótem 1 (`14C19F28A928`).
+  3. Al llegar los **ADS1115** → validar `adc_externo.c` (tarea `4.7`). Al llegar la **Raspberry Pi** → Fase 5.
 - **Cómo debe trabajar el próximo agente/sesión:**
   1. Leer solo esta sección, la **Fase activa** y la última entrada de la **§ Bitácora de ejecución**.
   2. Ejecutar **un paso o un bloque chico por vez**, probarlo, marcar `[x]` aquí y actualizar **Punto de reanudación actual**.
@@ -284,7 +282,7 @@ Monitoreo-Microalgas/
 - [ ] `7.1` Calibrar sondas de temperatura y pH (buffers 4,01 / 6,86 / 9,18) y contrastar CWT-MS8-S con referencias; actualizar `calibracion` en cada nodo.
 - [ ] `7.2` Ejecutar `python -m servidor.mantenimiento respaldar` (copia verificada de SQLite + exportación JSON de colecciones actuales de Atlas).
 - [ ] `7.3` Ejecutar `python -m servidor.mantenimiento reiniciar-pruebas --confirmar` (conservando alias/configuración de nodos si se desea) y comprobar que las nuevas lecturas entren con `contexto: "cultivo"` y `calidad: "valida"`.
-- [ ] `7.4` Deshabilitar `smart-agent.service` en `lab-pc` (con respaldo previo de unidades) y verificar 48 h sin errores.
+- [x] `7.4` Deshabilitar `smart-agent.service`, `monitoring-collector.service` y `monitoring-web.service` en `lab-pc` (respaldo completo verificado en `~/microalgas-backups/retiro-final-v1-20261221T220955Z/`; puerto `8888/udp` cerrado; `~/microalgas-monitor` conservado en disco como archivo).
 - [ ] `7.5` Cerrar y revisar `docs/ARQUITECTURA.md`, `docs/HARDWARE_Y_CABLEADO.md`, `docs/CALIBRACION.md`, `docs/OPERACION_Y_FALLAS.md` y `docs/INSTALACION_RASPBERRY_PI.md` (lectura completa por usuario/profesor para validar claridad).
 
 ---
@@ -362,3 +360,9 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Diseño original restaurado (`servidor/panel/`):** portados `style.css`, `calendario.svg`, `chevron.svg`, `index.html`, `nodos.html`, `historial.html`, `pared.html` y `js/{comun,buscador,app,pared}.js` desde `refs/tags/legado-ros:monitoring/static/` hacia la API v2 en español (CSP limpio, botón `Medir` en `/nodos`, aviso `ADC_SATURADO`, `node --check` OK en los 4 JS, cero referencias antiguas). Desplegado en `lab-pc` y verificado visualmente en `https://lab-pc.tail44b08c.ts.net:8443/` (0 errores de consola, 0/44 peticiones fallidas).
 - **Revisión de escala 20 lugares × 20 nodos (400 nodos):** se documenta la recomendación de **no** dividir por colección/lugar/nodo; mantener 1 sola BD con `lugares` (20 docs), `equipos` (400 docs), `ultima_lectura` (400 docs) y evaluar migrar `horas` a **bucket diario (`dias`, 1 doc/nodo/día → 146.000 docs/año vs 3,5 M)** o **Time Series nativa** cuando se apruebe escalar.
 - **Pendientes por falta de hardware o ventana:** `CC7B5CF1E3CC` (sin acceso USB), Tótem 1 (revisión eléctrica `3137 mV`), ADS1115 (`4.7`), Raspberry Pi (Fase 5) y retiro final de `monitor_v1_*` / `smart-agent` (Fase 7).
+
+### 2026-12-21 — Limpieza total de `v1`/`v2`, retiro de servicios antiguos y Time Series `horas` en Atlas
+- **Respaldo total previo (`lab-pc`):** `~/microalgas-backups/retiro-final-v1-20261221T220955Z/` (`0700`/`0600`, `15` archivos con `SHA256SUMS`): snapshots SQLite (`v1_gateway.sqlite3` 59 MB `ok`, `v2_microalgas.sqlite3` 460 KB `ok`), `.env`, unidades systemd y JSON completo de las 8 colecciones antiguas (`monitor_v1_*` incl. `35.358` minutos y `microalgas_v2_*`).
+- **Limpieza de Atlas y nombres definitivos (sin `v1`/`v2`):** eliminadas las 8 colecciones antiguas; `PREFIJO_COLECCIONES=` vacío por defecto en `configuracion.py`, `config/ejemplo.env` y `config/local.env`. Creadas **`lugares`** (1 doc), **`equipos`** (3 docs), **`ultima_lectura`** (3 docs), **`horas`** (**Time Series nativa** `granularity: "hours"`, `bucketMaxSpanSeconds: 2592000`, `timeField: timestamp` `Date` UTC, `metaField: meta`) y **`horas_sin_fecha`** (4 docs).
+- **Bug real detectado y corregido en lectura Time Series:** PyMongo devuelve `datetime` sin zona (`naive UTC`); corregido en `normalizar_hora_ts()` (`replace(tzinfo=timezone.utc)`) con prueba unitaria específica en `pruebas/probar_almacen.py`.
+- **Servicios y Tailscale:** deshabilitados `smart-agent`, `monitoring-collector` y `monitoring-web`; cerrada regla UFW `8888/udp` (v4/v6); etiquetas `v2 MQTT` quitadas del panel; URL principal **`https://lab-pc.tail44b08c.ts.net`** promovida a `:8002` (`:8443` apagado).

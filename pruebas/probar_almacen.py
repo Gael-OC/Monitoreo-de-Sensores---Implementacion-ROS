@@ -111,15 +111,36 @@ class PruebasAlmacen(unittest.TestCase):
         self.assertEqual(len(lista3), 1)
 
     def test_documento_atlas_expone_ph_y_temperatura_arriba(self):
-        from servidor.sincronizador import preparar_para_atlas
+        from servidor.sincronizador import (
+            normalizar_hora_ts,
+            preparar_para_atlas,
+            traducir_filtro_horas_ts,
+        )
         self.almacen.registrar_lectura(self._lectura(0, ph=7.123456), preservar_contexto=True)
         hora = self.almacen.documentos('horas')[0]
-        _, doc_h = preparar_para_atlas('horas', hora, alias='Estanque Norte', zona_horaria='America/Santiago')
-        claves_inicio = list(doc_h.keys())[:10]
+        filtro_ts, doc_h = preparar_para_atlas('horas', hora, alias='Estanque Norte', zona_horaria='America/Santiago')
+        self.assertIsInstance(doc_h['timestamp'], datetime)
+        self.assertEqual(doc_h['meta'], {'gateway_id': 'lab-pc', 'nodo': 'AA11BB22CC33', 'contexto': 'cultivo'})
         self.assertEqual(doc_h['alias'], 'Estanque Norte')
-        self.assertIn('hora_local', claves_inicio)
-        self.assertIn('ph', claves_inicio)
-        self.assertIn('temperatura', claves_inicio)
+        self.assertEqual(filtro_ts['meta.nodo'], 'AA11BB22CC33')
+        self.assertIn('hora_local', doc_h)
+        self.assertIn('ph', doc_h)
+        self.assertIn('temperatura', doc_h)
+
+        # Traducción de filtros ISO -> Date + meta.* y normalización de vuelta
+        f_ts = traducir_filtro_horas_ts({
+            'gateway_id': 'lab-pc',
+            'nodo': 'AA11BB22CC33',
+            'contexto': 'cultivo',
+            'timestamp': {'$gte': hora['timestamp']},
+        })
+        self.assertEqual(f_ts['meta.gateway_id'], 'lab-pc')
+        self.assertIsInstance(f_ts['timestamp']['$gte'], datetime)
+        norm = normalizar_hora_ts(dict(doc_h, timestamp=doc_h['timestamp'].replace(tzinfo=None)))
+        self.assertEqual(norm['_id'], hora['_id'])
+        self.assertEqual(norm['gateway_id'], 'lab-pc')
+        self.assertIsInstance(norm['timestamp'], str)
+        self.assertEqual(norm['total_muestras'], 1)
         self.assertEqual(doc_h['ph'], 7.12)
         self.assertEqual(doc_h['muestras'], 1)
         ultima = self.almacen.documentos('ultima_lectura')[0]

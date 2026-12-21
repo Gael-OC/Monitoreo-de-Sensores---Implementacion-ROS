@@ -89,7 +89,7 @@ def cargar_configuracion(cargar_archivo: bool = True) -> Configuracion:
         nodos_permitidos=permitidos,
         mongo_uri=os.getenv('MONGO_URI', '').strip(),
         mongo_bd=os.getenv('MONGO_BD', 'Microalgas-lab').strip() or 'Microalgas-lab',
-        prefijo_colecciones=os.getenv('PREFIJO_COLECCIONES', 'microalgas_v2_').strip() or 'microalgas_v2_',
+        prefijo_colecciones=os.getenv('PREFIJO_COLECCIONES', '').strip(),
         segundos_actualizar_ultima_remota=_entero('SEGUNDOS_ACTUALIZAR_ULTIMA_REMOTA', 120, minimo=10),
         host_web=os.getenv('HOST_WEB', '127.0.0.1').strip(),
         puerto_web=_entero('PUERTO_WEB', 8000, minimo=1),

@@ -1,18 +1,24 @@
 """Sincronizador hacia MongoDB Atlas (sin subir minutos).
 
 Se conecta recién cuando hace falta (si falla Internet o DNS al arrancar, el
-servidor local sigue funcionando). En Atlas viven solo tres colecciones de uso
-normal: `equipos`, `ultima_lectura` (1 doc sobrescrito por nodo) y `horas`
-(24 docs/día por nodo), más `horas_sin_fecha` si un ESP arrancó sin reloj.
+servidor local sigue funcionando). Usa nombres limpios sin sufijos de versión:
+- `lugares`: 1 doc por Raspberry Pi / sitio (escala a 20+ ubicaciones).
+- `equipos`: 1 doc por nodo ESP32.
+- `ultima_lectura`: 1 doc sobrescrito por nodo (vista global en vivo).
+- `horas`: colección nativa **Time Series** (`timeField: timestamp`,
+  `metaField: meta`, `granularity: hours`) para compresión óptima a largo plazo
+  (ej. 20 lugares × 20 nodos = 400 nodos).
+- `horas_sin_fecha`: solo si un ESP32 cerró un bloque sin reloj UTC.
 """
 
+from datetime import datetime, timezone
 import logging
 import threading
 import time
 from zoneinfo import ZoneInfo
 
 from pymongo import MongoClient, ReplaceOne
-from pymongo.errors import BulkWriteError, DuplicateKeyError, PyMongoError
+from pymongo.errors import BulkWriteError, CollectionInvalid, DuplicateKeyError, PyMongoError
 
 from .almacen import AlmacenSQLite
 from .configuracion import Configuracion
@@ -39,11 +45,12 @@ def _redondear(metrica: str, valor):
     return round(float(valor), dec)
 
 
-def _hora_local(timestamp_iso: str | None, zona_horaria: str) -> str | None:
-    if not timestamp_iso:
+def _hora_local(timestamp: str | datetime | None, zona_horaria: str) -> str | None:
+    if not timestamp:
         return None
     try:
-        return parsear_iso(timestamp_iso).astimezone(ZoneInfo(zona_horaria)).strftime('%Y-%m-%d %H:%M')
+        dt = timestamp if isinstance(timestamp, datetime) else parsear_iso(timestamp)
+        return dt.astimezone(ZoneInfo(zona_horaria)).strftime('%Y-%m-%d %H:%M')
     except Exception:
         return None
 
@@ -57,16 +64,52 @@ def preparar_para_atlas(
 ) -> tuple[dict, dict]:
     """Arma el documento compacto y legible en MongoDB Atlas.
 
-    Pone `alias`, `hora_local`, `temperatura`, `ph` y el resto de métricas
-    redondeadas al principio del documento para que cualquier persona las lea al
-    abrir Atlas/Compass, sin perder el detalle completo en `resumen` o `mediciones`.
+    Para `horas` (colección Time Series), `timestamp` se guarda como `datetime`
+    UTC y `meta` agrupa `{gateway_id, nodo, contexto}` para que MongoDB
+    comprima automáticamente por serie. En la raíz quedan `alias`, `hora_local`,
+    `temperatura`, `ph` y el resto de métricas redondeadas.
     """
     revision = doc.get('_revision') or f'{time.time_ns():020d}'
-    limpio: dict = {'_id': doc['_id']}
 
-    if tipo in ('horas', 'ultima_lectura', 'horas_sin_fecha') and alias:
+    if tipo == 'horas':
+        ts_dt = parsear_iso(doc['timestamp']) if isinstance(doc.get('timestamp'), str) else doc.get('timestamp')
+        limpio: dict = {
+            'timestamp': ts_dt,
+            'meta': {
+                'gateway_id': doc.get('gateway_id', ''),
+                'nodo': doc.get('nodo', ''),
+                'contexto': doc.get('contexto', 'sin_definir'),
+            },
+        }
+        if alias:
+            limpio['alias'] = alias
+        hora_loc = _hora_local(ts_dt, zona_horaria)
+        if hora_loc:
+            limpio['hora_local'] = hora_loc
+        resumen = doc.get('resumen') or {}
+        for metrica, datos in sorted(resumen.items()):
+            limpio[metrica] = _redondear(metrica, datos.get('promedio'))
+        limpio['muestras'] = doc.get('total_muestras', 0)
+        limpio['muestras_excluidas'] = doc.get('muestras_excluidas', 0)
+        limpio['fuente'] = doc.get('fuente', 'gateway')
+        limpio['resumen'] = resumen
+        limpio['clave_hora'] = doc['_id']
+        if doc.get('requiere_conciliacion'):
+            limpio['requiere_conciliacion'] = True
+            limpio['resumen_recuperado'] = doc.get('resumen_recuperado')
+        limpio['_revision'] = revision
+        filtro_ts = {
+            'meta.gateway_id': limpio['meta']['gateway_id'],
+            'meta.nodo': limpio['meta']['nodo'],
+            'meta.contexto': limpio['meta']['contexto'],
+            'timestamp': ts_dt,
+        }
+        return filtro_ts, limpio
+
+    limpio = {'_id': doc['_id']}
+    if tipo in ('ultima_lectura', 'horas_sin_fecha') and alias:
         limpio['alias'] = alias
-    if tipo in ('horas', 'ultima_lectura'):
+    if tipo == 'ultima_lectura':
         hora_loc = _hora_local(doc.get('timestamp'), zona_horaria)
         if hora_loc:
             limpio['hora_local'] = hora_loc
@@ -75,18 +118,7 @@ def preparar_para_atlas(
         if campo in doc:
             limpio[campo] = doc[campo]
 
-    if tipo == 'horas':
-        resumen = doc.get('resumen') or {}
-        for metrica, datos in sorted(resumen.items()):
-            limpio[metrica] = _redondear(metrica, datos.get('promedio'))
-        limpio['muestras'] = doc.get('total_muestras', 0)
-        limpio['muestras_excluidas'] = doc.get('muestras_excluidas', 0)
-        limpio['fuente'] = doc.get('fuente', 'gateway_v2')
-        limpio['resumen'] = resumen
-        if doc.get('requiere_conciliacion'):
-            limpio['requiere_conciliacion'] = True
-            limpio['resumen_recuperado'] = doc.get('resumen_recuperado')
-    elif tipo == 'ultima_lectura':
+    if tipo == 'ultima_lectura':
         mediciones = doc.get('mediciones') or {}
         for metrica, datos in sorted(mediciones.items()):
             limpio[metrica] = _redondear(metrica, datos.get('valor'))
@@ -115,6 +147,50 @@ def preparar_para_atlas(
     return filtro, limpio
 
 
+def traducir_filtro_horas_ts(filtro: dict | None) -> dict:
+    """Convierte filtros planos de la API al formato Time Series (`meta.*` + `Date`)."""
+    if not filtro:
+        return {}
+    salida: dict = {}
+    for k, v in filtro.items():
+        if k in ('gateway_id', 'nodo', 'contexto'):
+            salida[f'meta.{k}'] = v
+        elif k == 'timestamp' and isinstance(v, dict):
+            rango = {}
+            for op, val in v.items():
+                rango[op] = parsear_iso(val) if isinstance(val, str) else val
+            salida['timestamp'] = rango
+        elif k == 'timestamp' and isinstance(v, str):
+            salida['timestamp'] = parsear_iso(v)
+        else:
+            salida[k] = v
+    return salida
+
+
+def normalizar_hora_ts(doc: dict) -> dict:
+    """Normaliza un documento leído de la colección Time Series `horas` para la API."""
+    meta = doc.get('meta') or {}
+    ts = doc.get('timestamp')
+    if isinstance(ts, datetime):
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        ts_iso = a_iso(ts)
+    else:
+        ts_iso = ts
+    gw = meta.get('gateway_id') or doc.get('gateway_id', '')
+    nd = meta.get('nodo') or doc.get('nodo', '')
+    ctx = meta.get('contexto') or doc.get('contexto', 'sin_definir')
+    salida = dict(doc)
+    salida['_id'] = doc.get('clave_hora') or f'{gw}:{nd}:{ts_iso}:{ctx}'
+    salida['gateway_id'] = gw
+    salida['nodo'] = nd
+    salida['contexto'] = ctx
+    salida['timestamp'] = ts_iso
+    if 'total_muestras' not in salida:
+        salida['total_muestras'] = doc.get('muestras', 0)
+    return salida
+
+
 class SincronizadorAtlas:
     def __init__(self, config: Configuracion):
         self.config = config
@@ -123,6 +199,7 @@ class SincronizadorAtlas:
         self.bd = None
         self._candado = threading.Lock()
         self._proximo_aviso_lectura = 0.0
+        self._proxima_actualizacion_lugar = 0.0
         self.en_linea = False
 
     def conectar(self) -> None:
@@ -159,33 +236,71 @@ class SincronizadorAtlas:
         self.conectar()
         if self.bd is None:
             return
-        self.coleccion('horas').create_index([('gateway_id', 1), ('nodo', 1), ('timestamp', 1)])
-        self.coleccion('horas').create_index('timestamp')
+        nombre_horas = f'{self.config.prefijo_colecciones}horas'
+        if nombre_horas not in self.bd.list_collection_names():
+            try:
+                self.bd.create_collection(
+                    nombre_horas,
+                    timeseries={
+                        'timeField': 'timestamp',
+                        'metaField': 'meta',
+                        'granularity': 'hours',
+                    },
+                )
+                logger.info('Colección Time Series creada en Atlas: %s', nombre_horas)
+            except CollectionInvalid:
+                pass
+        self.coleccion('horas').create_index(
+            [('meta.gateway_id', 1), ('meta.nodo', 1), ('timestamp', 1)]
+        )
         self.coleccion('horas_sin_fecha').create_index([('gateway_id', 1), ('nodo', 1)])
         self.coleccion('ultima_lectura').create_index([('gateway_id', 1), ('nodo', 1)])
+        self.coleccion('equipos').create_index([('gateway_id', 1), ('nodo', 1)])
 
     @staticmethod
-    def preparar(tipo: str, doc: dict, *, alias: str | None = None, zona_horaria: str = 'America/Santiago') -> tuple[dict, dict]:
+    def preparar(
+        tipo: str,
+        doc: dict,
+        *,
+        alias: str | None = None,
+        zona_horaria: str = 'America/Santiago',
+    ) -> tuple[dict, dict]:
         return preparar_para_atlas(tipo, doc, alias=alias, zona_horaria=zona_horaria)
 
-    def subir_documento(self, tipo: str, doc: dict) -> None:
+    def _subir_hora_ts(self, doc: dict, *, alias: str | None = None) -> None:
+        filtro_ts, limpio = self.preparar('horas', doc, alias=alias, zona_horaria=self.config.zona_horaria)
+        col = self.coleccion('horas')
+        existente = col.find_one(filtro_ts, {'_revision': 1})
+        if existente:
+            if existente.get('_revision', '') >= limpio['_revision']:
+                return
+            col.delete_many(filtro_ts)
+        col.insert_one(limpio)
+
+    def subir_documento(self, tipo: str, doc: dict, *, alias: str | None = None) -> None:
         self.conectar()
         if self.bd is None:
             raise ConnectionError('MongoDB no está configurado')
-        filtro, limpio = self.preparar(tipo, doc)
+        if tipo == 'horas':
+            self._subir_hora_ts(doc, alias=alias)
+            return
+        filtro, limpio = self.preparar(tipo, doc, alias=alias, zona_horaria=self.config.zona_horaria)
         try:
             self.coleccion(tipo).replace_one(filtro, limpio, upsert=True)
         except DuplicateKeyError:
-            pass  # Una revisión más nueva ganó la carrera.
+            pass
 
     def leer(self, tipo: str, filtro: dict | None = None, *, propagar_error: bool = False) -> list[dict]:
         try:
             self.conectar()
             if self.bd is None:
                 return []
+            consulta = traducir_filtro_horas_ts(filtro) if tipo == 'horas' else (filtro or {})
             filas = list(
-                self.coleccion(tipo).find(filtro or {}).limit(50000).max_time_ms(3000)
+                self.coleccion(tipo).find(consulta).limit(50000).max_time_ms(3000)
             )
+            if tipo == 'horas':
+                filas = [normalizar_hora_ts(f) for f in filas]
             self.en_linea = True
             return filas
         except PyMongoError as error:
@@ -197,12 +312,24 @@ class SincronizadorAtlas:
                 self._proximo_aviso_lectura = time.monotonic() + 300
             return []
 
+    def _actualizar_lugar(self, almacen: AlmacenSQLite) -> None:
+        ahora = ahora_utc()
+        equipos = almacen.documentos('equipos', {'gateway_id': self.config.id_gateway})
+        doc = {
+            '_id': self.config.id_gateway,
+            'gateway_id': self.config.id_gateway,
+            'nodos_registrados': len(equipos),
+            'hora_local': _hora_local(ahora, self.config.zona_horaria),
+            'ultima_actualizacion': a_iso(ahora),
+            'zona_horaria': self.config.zona_horaria,
+        }
+        self.coleccion('lugares').replace_one({'_id': doc['_id']}, doc, upsert=True)
+
     def sincronizar_una_vez(self, almacen: AlmacenSQLite) -> dict:
         self.conectar()
         if self.bd is None:
             return {'subidos': 0, 'ultimas': 0}
 
-        # Bajar cambios de configuración (alias, ubicación, contexto) hechos en el panel central.
         for remoto in self.leer('equipos', {'gateway_id': self.config.id_gateway}, propagar_error=True):
             local = almacen.equipo(remoto['gateway_id'], remoto['nodo'])
             if remoto.get('actualizado_en', '') <= local.get('actualizado_en', ''):
@@ -227,25 +354,28 @@ class SincronizadorAtlas:
 
         for tipo in {fila[0] for fila in lote}:
             filas = [f for f in lote if f[0] == tipo]
-            operaciones = [
-                ReplaceOne(
-                    *self.preparar(tipo, f[2], alias=_alias(f[2]), zona_horaria=self.config.zona_horaria),
-                    upsert=True,
-                )
-                for f in filas
-            ]
-            try:
-                self.coleccion(tipo).bulk_write(operaciones, ordered=False)
-            except BulkWriteError as error:
-                detalles = error.details or {}
-                if detalles.get('writeConcernErrors') or any(
-                    e.get('code') != 11000 for e in detalles.get('writeErrors', [])
-                ):
-                    raise
+            if tipo == 'horas':
+                for _, _, doc, _ in filas:
+                    self._subir_hora_ts(doc, alias=_alias(doc))
+            else:
+                operaciones = [
+                    ReplaceOne(
+                        *self.preparar(tipo, f[2], alias=_alias(f[2]), zona_horaria=self.config.zona_horaria),
+                        upsert=True,
+                    )
+                    for f in filas
+                ]
+                try:
+                    self.coleccion(tipo).bulk_write(operaciones, ordered=False)
+                except BulkWriteError as error:
+                    detalles = error.details or {}
+                    if detalles.get('writeConcernErrors') or any(
+                        e.get('code') != 11000 for e in detalles.get('writeErrors', [])
+                    ):
+                        raise
             almacen.confirmar_envios([(t, k, v) for t, k, _, v in filas])
             subidos += len(filas)
 
-        # Actualizar `ultima_lectura` en Atlas (regulado para no gastar escrituras).
         ultimas = almacen.ultimas_para_atlas(cada_segundos=self.config.segundos_actualizar_ultima_remota)
         ultimas_subidas = 0
         if ultimas:
@@ -268,6 +398,10 @@ class SincronizadorAtlas:
             for _, clave, _, version in ultimas:
                 almacen.marcar_ultima_subida(clave, version, marca)
             ultimas_subidas = len(ultimas)
+
+        if time.monotonic() >= self._proxima_actualizacion_lugar:
+            self._actualizar_lugar(almacen)
+            self._proxima_actualizacion_lugar = time.monotonic() + 300
 
         self.en_linea = True
         return {'subidos': subidos, 'ultimas': ultimas_subidas}
