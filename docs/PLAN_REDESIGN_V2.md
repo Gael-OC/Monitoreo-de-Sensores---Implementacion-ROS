@@ -261,7 +261,7 @@ Monitoreo-Microalgas/
 - [ ] `5.2` Crear y probar `scripts/modo_kiosko.sh` (autostart del navegador en `http://127.0.0.1:8000` o `/pared` en el monitor portátil).
 - [ ] `5.3` Verificar compatibilidad Wi-Fi `802.11b/g` entre los ESP32 y el AP de la Raspberry Pi (o dongle USB).
 - [ ] `5.4` Documentar y probar el despliegue del **modo central** de `servidor.py` (con control de acceso si sale fuera de Tailscale) leyendo solo MongoDB Atlas (`equipos`, `ultima_lectura`, `horas`), verificando selección de subconjuntos de hasta 20+ nodos o todos.
-- [ ] `5.5` Confirmar que `docs/INSTALACION_RASPBERRY_PI.md` permite a cualquier persona replicar una nueva ubicación en <30 minutos.
+- [ ] `5.5` Validar en terreno `docs/INSTALACION_RASPBERRY_PI.md` (guía ya redactada; falta cronometrarla en una Raspberry Pi real en <30 minutos).
 
 ---
 
@@ -283,7 +283,7 @@ Monitoreo-Microalgas/
 - [ ] `7.2` Ejecutar `python -m servidor.mantenimiento respaldar` (copia verificada de SQLite + exportación JSON de colecciones actuales de Atlas).
 - [ ] `7.3` Ejecutar `python -m servidor.mantenimiento reiniciar-pruebas --confirmar` (conservando alias/configuración de nodos si se desea) y comprobar que las nuevas lecturas entren con `contexto: "cultivo"` y `calidad: "valida"`.
 - [x] `7.4` Deshabilitar `smart-agent.service`, `monitoring-collector.service` y `monitoring-web.service` en `lab-pc` (respaldo completo verificado en `~/microalgas-backups/retiro-final-v1-20261221T220955Z/`; puerto `8888/udp` cerrado; `~/microalgas-monitor` conservado en disco como archivo).
-- [ ] `7.5` Cerrar y revisar `docs/ARQUITECTURA.md`, `docs/HARDWARE_Y_CABLEADO.md`, `docs/CALIBRACION.md`, `docs/OPERACION_Y_FALLAS.md` y `docs/INSTALACION_RASPBERRY_PI.md` (lectura completa por usuario/profesor para validar claridad).
+- [ ] `7.5` Revisar con usuario/profesor la legibilidad de `docs/ARQUITECTURA.md`, `docs/HARDWARE_Y_CABLEADO.md`, `docs/CALIBRACION.md`, `docs/OPERACION_Y_FALLAS.md` y `docs/INSTALACION_RASPBERRY_PI.md` (las 5 guías + diagramas Mermaid ya están creadas y publicadas).
 
 ---
 
@@ -366,3 +366,11 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Limpieza de Atlas y nombres definitivos (sin `v1`/`v2`):** eliminadas las 8 colecciones antiguas; `PREFIJO_COLECCIONES=` vacío por defecto en `configuracion.py`, `config/ejemplo.env` y `config/local.env`. Creadas **`lugares`** (1 doc), **`equipos`** (3 docs), **`ultima_lectura`** (3 docs), **`horas`** (**Time Series nativa** `granularity: "hours"`, `bucketMaxSpanSeconds: 2592000`, `timeField: timestamp` `Date` UTC, `metaField: meta`) y **`horas_sin_fecha`** (4 docs).
 - **Bug real detectado y corregido en lectura Time Series:** PyMongo devuelve `datetime` sin zona (`naive UTC`); corregido en `normalizar_hora_ts()` (`replace(tzinfo=timezone.utc)`) con prueba unitaria específica en `pruebas/probar_almacen.py`.
 - **Servicios y Tailscale:** deshabilitados `smart-agent`, `monitoring-collector` y `monitoring-web`; cerrada regla UFW `8888/udp` (v4/v6); etiquetas `v2 MQTT` quitadas del panel; URL principal **`https://lab-pc.tail44b08c.ts.net`** promovida a `:8002` (`:8443` apagado).
+
+### 2026-12-21 — Documentación completa con diagramas Mermaid y publicación en GitHub
+- **Guías creadas/actualizadas (100 % en español, Mermaid compatible con GitHub):**
+  - `README.md` (flujo general + diagrama de secuencia de lectura y acuse post-commit).
+  - `firmware/README.md` y `firmware/perfiles/pines_y_placas.md` (flujo `main.c` → `cola_horas` → `cliente_mqtt` e inventario real).
+  - `docs/ARQUITECTURA.md` (procesos, mapa archivo por archivo, tópicos MQTT y `erDiagram` de las 5 colecciones Atlas para 20×20 nodos).
+  - `docs/INSTALACION_RASPBERRY_PI.md`, `docs/HARDWARE_Y_CABLEADO.md`, `docs/CALIBRACION.md` y `docs/OPERACION_Y_FALLAS.md`.
+- **Publicación:** verificado cero secretos en el historial; publicadas en `origin` la rama `arquitectura-v2`, la rama `legado-ros` y la etiqueta `legado-ros`.

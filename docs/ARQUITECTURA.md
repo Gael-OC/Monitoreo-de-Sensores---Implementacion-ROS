@@ -1,0 +1,180 @@
+# Arquitectura del sistema — Guía clara para humanos
+
+Este documento explica **cómo se conectan las piezas**, **qué hace cada archivo del código** y **cómo está organizada la base de datos** para escalar cómodamente hasta **20 lugares × 20 nodos (400 ESP32)**.
+
+## 1. Vista general de los procesos en el PC o Raspberry Pi
+
+```mermaid
+flowchart TD
+    subgraph ESP["Cada módulo ESP32"]
+        TM["tarea_muestreo (cada 60 s)"]
+        TR["tarea_red (Wi-Fi + MQTT)"]
+        COLA[("cola_horas (NVS 384 KiB, 336 h)")]
+        TM -->|"Guarda muestra"| COLA
+        TM -->|"Envía lectura viva"| TR
+        COLA -->|"Reenvía horas pendientes"| TR
+    end
+
+    subgraph GW["PC del laboratorio o Raspberry Pi"]
+        MOSQ["Mosquitto (127.0.0.1 y 10.42.0.1, puerto 1883)"]
+        REC["servidor/recolector.py"]
+        MOD["servidor/modelo.py (validación JSON)"]
+        ALM["servidor/almacen.py (SQLite WAL)"]
+        SQL[("datos/microalgas.sqlite3")]
+        SYNC["servidor/sincronizador.py (hilo cada 10 s)"]
+        API["servidor/servidor.py (FastAPI)"]
+        UI["servidor/panel/ (HTML, CSS, JS)"]
+
+        TR <-->|"MQTT con usuario/clave"| MOSQ
+        MOSQ <--> REC
+        REC --> MOD
+        MOD --> ALM
+        ALM --> SQL
+        SYNC --> SQL
+        API --> SQL
+        UI <--> API
+    end
+
+    subgraph NUBE["MongoDB Atlas (Microalgas-lab)"]
+        LUG[("lugares")]
+        EQ[("equipos")]
+        ULT[("ultima_lectura")]
+        HOR[("horas (Time Series)")]
+        HSF[("horas_sin_fecha")]
+    end
+
+    SYNC -->|"Cada 5 min"| LUG
+    SYNC -->|"Al crear o editar"| EQ
+    SYNC -->|"Regulado cada 120 s"| ULT
+    SYNC -->|"Solo horas cerradas"| HOR
+    SYNC -->|"Si faltaba reloj UTC"| HSF
+```
+
+## 2. Qué hace cada archivo del servidor (`servidor/`)
+
+| Archivo | Responsabilidad en palabras simples |
+| --- | --- |
+| `configuracion.py` | Lee `config/local.env` (o variables de entorno). Define si corre en modo **`gateway`** (PC/RPi con SQLite y MQTT) o **`central`** (solo lee Atlas). |
+| `modelo.py` | Valida el formato de las lecturas y resúmenes horarios en español (`temperatura`, `ph`, `conductividad`, `tds`, `salinidad`, `orp`, `gravedad_especifica`). Excluye `ph` cuando la sonda está fuera del agua en `cultivo`. |
+| `almacen.py` | Administra SQLite en modo WAL. Guarda `equipos`, `ultima_lectura`, `horas` (indefinido), `horas_sin_fecha` y `minutos` (solo local por 7 días). Podado seguro: un minuto local solo se borra si su hora existe y Atlas ya la confirmó. |
+| `recolector.py` | Escucha Mosquitto, valida con `modelo.py`, guarda en SQLite y recién después del `commit` publica el acuse en `.../acuse`. También publica `microalgas/sistema/hora_utc` cada 15 s y escribe el latido de salud. |
+| `sincronizador.py` | Se conecta a MongoDB Atlas solo cuando hay red (si se cae Internet, el sistema local sigue funcionando). Crea la colección nativa **Time Series `horas`**, traduce filtros/lecturas entre la API y Time Series, y actualiza `lugares`, `equipos` y `ultima_lectura`. |
+| `servidor.py` | API REST FastAPI + archivos del panel web. Rutas: `/`, `/nodos`, `/historial`, `/pared`, `/salud`, `/api/v1/nodos`, `PATCH /api/v1/nodos/{gw}/{nodo}`, `POST .../orden`, `/api/v1/historial`, `/api/v1/exportar.csv`. |
+| `mantenimiento.py` | Herramientas por terminal: `respaldar`, `verificar` y `reiniciar-pruebas --confirmar` (respalda siempre antes de borrar). |
+| `simulador.py` | Genera hasta 20 nodos simulados (analógicos y multiparámetro) en una SQLite de prueba sin necesitar hardware. |
+
+### Panel web (`servidor/panel/`)
+
+| Archivo | Qué muestra |
+| --- | --- |
+| `index.html` + `js/app.js` | **En vivo:** microalga ASCII animada, tarjetas rápidas, topología SVG `Red de sensores`, escala vertical `pH entre nodos` y terminal `Señales entrantes`. |
+| `nodos.html` + `js/app.js` | **Nodos:** tarjeta detallada por equipo, anillo de próxima señal, gráficos de 24 h, RSSI/cola, `ADC_SATURADO`, botón `Medir` y editor (`alias`, `ubicacion`, `contexto`, intervalo). |
+| `historial.html` + `js/app.js` | **Historial:** compara hasta 4 nodos en gráficos SVG con banda mín–máx, tabla horaria o por minuto (últimos 7 días en gateway) y descarga CSV. |
+| `pared.html` + `js/pared.js` | **Modo pared:** vista oscura de alto contraste para monitor portátil o TV con reloj, alertas y latido ASCII de los últimos 5 min. |
+| `js/comun.js` | Helpers compartidos, traducción de estados/contextos, cálculo de frescura y dibujo ASCII. |
+| `js/buscador.js` | Buscador rápido (`Ctrl K` / `⌘K` o `/`) con vista previa de tendencia de 24 h. |
+| `style.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni scripts en línea (compatible con CSP estricto). |
+
+## 3. Cómo funciona el firmware (`firmware/`)
+
+```mermaid
+flowchart TD
+    MAIN["principal/main.c"] --> PERF["perfiles/perfil_activo.h"]
+    PERF --> P1["esp32_clasico_multiparam.h"]
+    PERF --> P2["esp32_clasico_analogico.h"]
+    PERF --> P3["esp32_s3_analogico.h"]
+
+    MAIN --> SENS["sensores/sensor.h"]
+    SENS --> RS["multiparametro_rs485.c (CWT-MS8-S)"]
+    SENS --> AI["adc_interno.c (ESP32 actual)"]
+    SENS --> AE["adc_externo.c (ADS1115 I2C futuro)"]
+    RS --> CAL["calibracion.c"]
+    AI --> CAL
+    AE --> CAL
+
+    MAIN --> COM["comun/"]
+    COM --> WIFI["red_wifi.c (802.11b/g, sin loguear clave)"]
+    COM --> REL["reloj.c (UTC desde MQTT)"]
+    COM --> Q["cola_horas.c (336 ranuras en NVS)"]
+    COM --> JSON["mensaje_json.c"]
+    COM --> MQTT["cliente_mqtt.c (Last Will, acuse, orden)"]
+```
+
+- **Para cambiar un pin, calibración o intervalo:** edita únicamente el archivo `.h` del perfil correspondiente en `firmware/perfiles/`.
+- **Cola en flash (`cola_horas.c`):** 336 ranuras (~224 bytes cada una en una partición NVS de 384 KiB en `0x110000`), con punto de guardado cada 5 muestras. Si se reinicia a mitad de hora, sella el segmento parcial y lo envía al reconectar. Si el reloj UTC aún no está listo, el bloque se envía como `hora_utc: null` y termina en `horas_sin_fecha`.
+- **Resiliencia:** el ESP32 nunca borra un segmento horario de su flash por «haberlo enviado»; solo lo borra cuando recibe `.../acuse` con el ID exacto `<MAC>:<ARRANQUE>:<SECUENCIA>` tras el `commit` en SQLite.
+
+## 4. Tópicos MQTT
+
+| Tópico | Dirección | Frecuencia / uso |
+| --- | --- | --- |
+| `microalgas/<punto>/<nodo>/lectura` | ESP → gateway | Cada 60 s (o al recibir `medir_ahora`) |
+| `microalgas/<punto>/<nodo>/hora` | ESP → gateway | Al cerrar cada hora o al vaciar la cola tras un corte |
+| `microalgas/<punto>/<nodo>/estado` | ESP → gateway | Al conectar / desconectar (`Last Will`), incluye RSSI y cola |
+| `microalgas/<punto>/<nodo>/acuse` | gateway → ESP | Confirma `commit` en SQLite y libera la hora en flash |
+| `microalgas/<punto>/<nodo>/orden` | gateway → ESP | `medir_ahora`, `pausar`, `reanudar`, `ajustar_intervalo`, `subir_sonda` |
+| `microalgas/sistema/hora_utc` | gateway → ESP | Retenido; se actualiza cada 15 s para sincronizar el reloj |
+
+## 5. Organización de MongoDB Atlas (escala 20 lugares × 20 nodos)
+
+No se crea una colección por lugar ni por nodo (400 colecciones es un anti-patrón en MongoDB y el plan M0 limita a 500). En una sola base de datos (`Microalgas-lab`) viven siempre **5 colecciones fijas**:
+
+```mermaid
+erDiagram
+    lugares ||--o{ equipos : "agrupa por gateway_id"
+    equipos ||--|| ultima_lectura : "estado actual (1 doc)"
+    equipos ||--o{ horas : "historico Time Series"
+    equipos ||--o{ horas_sin_fecha : "respaldo sin reloj"
+
+    lugares {
+        string _id "gateway_id (ej. lab-pc)"
+        string gateway_id
+        int nodos_registrados
+        string hora_local
+        string ultima_actualizacion
+        string zona_horaria
+    }
+    equipos {
+        string _id "gateway_id:nodo"
+        string gateway_id
+        string nodo
+        string alias
+        string ubicacion
+        string tipo
+        string contexto
+        string firmware
+    }
+    ultima_lectura {
+        string _id "gateway_id:nodo"
+        string alias
+        string hora_local
+        float temperatura
+        float ph
+        bool conectado
+        int rssi_dbm
+    }
+    horas {
+        date timestamp "UTC (timeField)"
+        object meta "gateway_id, nodo, contexto (metaField)"
+        string alias
+        string hora_local
+        float temperatura
+        float ph
+        int muestras
+        object resumen
+    }
+    horas_sin_fecha {
+        string _id "gateway:nodo:arranque:seq"
+        string alias
+        object resumen
+        int total_muestras
+    }
+```
+
+### Política de retención entre capas
+
+| Capa | Qué guarda | Cuánto tiempo | Regla de borrado |
+| --- | --- | --- | --- |
+| **ESP32 (flash)** | Resúmenes horarios cerrados | **14 días (336 h)** | Solo tras recibir `.../acuse` post-`commit` en SQLite |
+| **PC / Raspberry Pi (SQLite)** | `horas` + `minutos` | `horas`: **indefinido**<br/>`minutos`: **7 días** | Un minuto se borra solo si existe su hora **y** Atlas ya la confirmó. Con `<5 GiB` libres baja a 2 días (alerta); con `<2 GiB` libres protege siempre `horas` |
+| **MongoDB Atlas** | `lugares`, `equipos`, `ultima_lectura`, `horas` (Time Series) | Permanente | **0 minutos subidos nunca** |
