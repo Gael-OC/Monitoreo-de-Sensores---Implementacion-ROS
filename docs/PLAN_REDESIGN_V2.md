@@ -12,8 +12,8 @@
   - Mitigación aplicada en `lab-pc`: `/etc/modprobe.d/rtw88.conf` (`options rtw88_core disable_lps_deep=y`) y activa en vivo (`Y`). 0 errores `failed to get tx report from firmware` desde `2026-12-21 14:36:00 -03`.
   - Colector actual sigue en producción con `MONITOR_HOURLY_ONLY=1` y ROS todavía activo hasta completar migración.
   - Los datos actuales de sensores **no están calibrados / están fuera del agua**: sirven solo para probar conexión. Se respaldarán y limpiarán en la Fase 7.
-- **Fase activa:** **Fase 2 — Nuevo servidor en español (SQLite + MQTT + Atlas + Dashboard dual).**
-- **Próximo paso exacto a ejecutar:** Tarea `2.1` (`servidor/configuracion.py`, `servidor/requisitos.txt`).
+- **Fase activa:** **Fase 3 — Nuevo firmware ESP32 en español (piloto en 1 solo nodo).**
+- **Próximo paso exacto a ejecutar:** Tarea `3.1` (estructura ESP-IDF en `firmware/`, `CMakeLists.txt`, tabla de particiones con `cola_horas` de 384 KiB y `sdkconfig.defaults`).
 - **Cómo debe trabajar el próximo agente/sesión:**
   1. Leer solo esta sección, la **Fase activa** y la última entrada de la **§ Bitácora de ejecución**.
   2. Ejecutar **un paso o un bloque chico por vez**, probarlo, marcar `[x]` aquí y actualizar **Punto de reanudación actual**.
@@ -193,19 +193,19 @@ Monitoreo-Microalgas/
 
 ---
 
-### Fase 2 — Nuevo servidor en español (SQLite + MQTT + Atlas + Dashboard dual)
+### Fase 2 — Nuevo servidor en español (SQLite + MQTT + Atlas + Dashboard dual) (completada)
 > **Criterio de término:** todas las pruebas automáticas pasan, una simulación de 20 nodos corre en paralelo sin hardware ni ROS, y el modo central lee solo de Atlas.
 
-- [ ] `2.1` `servidor/configuracion.py`: carga `.env` en español (`ID_GATEWAY`, `MODO_SERVIDOR=gateway|central`, `RUTA_SQLITE`, `MQTT_HOST`, `MQTT_PUERTO`, `MONGO_URI`, `MONGO_BD`, `PREFIJO_COLECCIONES`, `DIAS_MINUTOS_LOCALES=7`, `DIAS_MINUTOS_EMERGENCIA=2`, `SEGUNDOS_ACTUALIZAR_ULTIMA_REMOTA=120`, `NODOS_PERMITIDOS`).
-- [ ] `2.2` `servidor/modelo.py`: contrato JSON v2 en español (`version`, `nodo`, `tipo`, `arranque`, `secuencia`, `medido_en`, `reloj_confiable`, `estado_sonda`, `contexto`, `firmware`, `calibracion`, `mediciones`, `diagnostico`) + decodificador de segmento horario y validaciones estrictas de unidad, rango, calidad y error.
-- [ ] `2.3` `servidor/almacen.py`: SQLite WAL (`equipos`, `ultima_lectura`, `minutos`, `horas`, `horas_sin_fecha`, `horas_nodo`), transacciones `BEGIN IMMEDIATE`, reintento acotado por contención, orden monotónico en `ultima_lectura`, fusión de hora sin perder cobertura y **poda segura de `minutos` a 7 días solo cuando la hora existe Y ya fue confirmada en MongoDB** (más modo emergencia configurable por espacio libre con alerta visible).
-- [ ] `2.4` `servidor/sincronizador.py`: conexión diferida a MongoDB (no impide arrancar si no hay DNS/Internet), subida de `equipos`, upsert regulado de `ultima_lectura` (1 doc por nodo) y subida por lotes de `horas` **cerradas** (`0` minutos a Atlas). Manejo silencioso/regulado de cortes de red y recuperación automática.
-- [ ] `2.5` `servidor/recolector.py`: cliente `paho-mqtt`, suscripción a `microalgas/+/+/lectura`, `.../hora`, `.../estado`; validación contra `NODOS_PERMITIDOS`; publicación de `.../acuse` **solo después del `commit` en SQLite**; publicación periódica de `microalgas/sistema/hora_utc`; latido de salud (`estado_recolector.json` o tabla interna) para `/salud`.
-- [ ] `2.6` `servidor/servidor.py`: FastAPI con endpoints claros (`/salud`, `/api/v1/nodos`, `PATCH /api/v1/nodos/{gateway}/{nodo}`, `POST /api/v1/nodos/{gateway}/{nodo}/orden`, `/api/v1/historial`, `/api/v1/exportar.csv`) funcionando tanto en **modo gateway** (SQLite + Atlas) como en **modo central** (solo Atlas, ideal para acceso global).
-- [ ] `2.7` `servidor/mantenimiento.py`: comandos CLI simples (`respaldar`, `verificar`, `reiniciar-pruebas --confirmar` con respaldo obligatorio antes de borrar).
-- [ ] `2.8` `servidor/simulador.py`: simula 20 nodos (analógicos y multiparámetro, con cortes y reenvíos) usando MQTT real o SQLite aislada.
-- [ ] `2.9` Migrar y ordenar `servidor/panel/`: reutilizar el diseño visual actual (`index.html`, `nodos.html`, `historial.html`, `pared.html`, `estilos.css`), traducir nombres y comentarios JS al español, partir `app.js` en `vivo.js`, `nodos.js` y `historial.js` (<350 líneas c/u), mostrar `estado_sonda`, `calidad`, `error`, `RSSI`, `cola_pendiente` y permitir filtrar/elegir cualquier subconjunto de los 20 nodos o verlos todos.
-- [ ] `2.10` Escribir y pasar suite `pruebas/` (modelo, almacén, retención 7 d condicionada a Atlas, modo emergencia, cola de 336 horas, duplicados, reloj sin sincronizar, horas incompletas, mezcla de horas, recolector MQTT con acuse post-commit, API en modo gateway y modo central, CSV con escape de fórmulas).
+- [x] `2.1` `servidor/requisitos.txt`, `servidor/requisitos-pruebas.txt` y `servidor/configuracion.py`.
+- [x] `2.2` `servidor/modelo.py`: contrato JSON v2 en español, validaciones estrictas, exclusión de pH fuera del agua en `cultivo` y mezcla de horas sin solapes.
+- [x] `2.3` `servidor/almacen.py`: SQLite WAL (`minutos` siempre locales con `pendiente=0`, `ultima_lectura` monotónica + regulador remoto, retención 7 días condicionada a confirmación de Atlas, modo alerta/crítico por espacio libre).
+- [x] `2.4` `servidor/sincronizador.py`: conexión diferida a MongoDB Atlas, `equipos`, upsert regulado de `ultima_lectura` y subida por lotes de `horas` cerradas (`0` minutos a Atlas).
+- [x] `2.5` `servidor/recolector.py`: cliente `paho-mqtt`, acuse en `.../acuse` **solo después del `commit` en SQLite**, publicación periódica de `microalgas/sistema/hora_utc` y latido atómico `.recolector.json`.
+- [x] `2.6` `servidor/servidor.py`: FastAPI en modo `gateway` y modo `central`, `/salud`, `/api/v1/nodos`, `PATCH`, `POST .../orden`, `/api/v1/historial`, `/api/v1/exportar.csv` (neutralizando fórmulas) y cabeceras CSP.
+- [x] `2.7` `servidor/mantenimiento.py`: CLI `respaldar`, `verificar`, `reiniciar-pruebas --confirmar` (respaldo obligatorio previo).
+- [x] `2.8` `servidor/simulador.py`: simulación de 20 nodos (analógicos y multiparámetro) sobre SQLite aislada.
+- [x] `2.9` `servidor/panel/`: HTML/CSS/JS limpios en español (`comun.js`, `buscador.js`, `vivo.js`, `nodos.js`, `historial.js`, `pared.js`, todos entre 63 y 144 líneas), con filtro por texto/zona/chips y estado de sonda, calidad, error, RSSI y cola.
+- [x] `2.10` Suite `pruebas/` (`probar_modelo.py`, `probar_almacen.py`, `probar_cola_horas.py`, `probar_recolector_mqtt.py`, `probar_api.py`): **23/23 OK** + `node --check` OK en los 6 archivos JS.
 
 ---
 
@@ -304,3 +304,11 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Estructura y plantillas creadas:** `config/ejemplo.env`, `config/estanques.ejemplo.json`, `config/mosquitto/microalgas.conf`, `.gitignore` v2, `README.md`, `firmware/README.md`, `servidor/__init__.py` y esqueleto `firmware/`, `servidor/panel/js/`, `scripts/`, `servicios/`, `pruebas/`.
 - **Nota:** `lab-pc` no se tocó en esta fase; sigue operando normalmente con los 4 ESP en línea.
 - **Siguiente paso exacto:** Fase 2, tarea `2.1` (`servidor/requisitos.txt` y `servidor/configuracion.py`).
+
+### 2026-12-21 — Fase 2 completada: servidor v2, panel modular en español y 23/23 pruebas OK
+- **Backend creado (`servidor/`):** `requisitos.txt`, `requisitos-pruebas.txt`, `configuracion.py`, `modelo.py`, `almacen.py`, `sincronizador.py`, `recolector.py`, `servidor.py`, `mantenimiento.py`, `simulador.py`.
+- **Panel web creado (`servidor/panel/`):** `estilos.css`, `index.html`, `nodos.html`, `historial.html`, `pared.html` y 6 módulos JS cortos en español (`comun.js`, `buscador.js`, `vivo.js`, `nodos.js`, `historial.js`, `pared.js`).
+- **Corrección preventiva durante implementación:** se unificaron todas las claves internas de `minutos` al español (`valor`, `unidad`, `calidad`, `error`) para evitar desajuste con `excluir_de_promedio()`. Se agregó `carpeta_base` opcional a `mantenimiento.reiniciar_pruebas()` para mantener limpias las pruebas.
+- **Pruebas ejecutadas:** `paho-mqtt==2.2.0` instalado en `.venv` (via `uv`). `unittest discover -s pruebas -p "probar_*.py"` → **23/23 OK** (incluye 20 nodos simulados, cola de 336 h, retención de 7 d condicionada a Atlas, modo alerta/crítico de disco, acuse post-commit SQLite, modo central sin minutos/órdenes directas). `node --check` → OK en los 6 JS.
+- **Nota:** falta probar la integración real contra un daemon `mosquitto` en la Fase 4 y revisar el CSV/panel en navegador si se desea ajustar estilos antes de desplegar.
+- **Siguiente paso exacto:** Fase 3, tarea `3.1` (estructura ESP-IDF v2 en `firmware/`, `CMakeLists.txt`, tabla de particiones con `cola_horas` y `sdkconfig.defaults`).

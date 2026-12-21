@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Microalgas · Nodos</title>
+  <link rel="stylesheet" href="/panel/estilos.css">
+  <script defer src="/panel/js/comun.js"></script>
+  <script defer src="/panel/js/buscador.js"></script>
+  <script defer src="/panel/js/nodos.js"></script>
+</head>
+<body>
+  <div class="contenedor">
+    <header class="barra-superior">
+      <div class="marca">
+        <span class="marca-etiqueta">MICROALGAS</span>
+        <span class="marca-sub">Configuración de nodos y sondas</span>
+      </div>
+      <nav class="pestanas" aria-label="Secciones">
+        <a href="/">En vivo</a>
+        <a href="/nodos" aria-current="page">Nodos</a>
+        <a href="/historial">Historial</a>
+        <a href="/pared">Modo pared</a>
+      </nav>
+      <div class="estado-global" role="status">
+        <span class="punto" id="punto-conexion"></span>
+        <span id="texto-conexion">Conectando…</span>
+      </div>
+    </header>
+
+    <div id="aviso-sistema" class="aviso" hidden></div>
+
+    <section class="barra-filtro">
+      <label for="buscar-nodo">Filtrar:</label>
+      <input id="buscar-nodo" class="campo" type="search" placeholder="Nombre, zona o ID…">
+      <select id="filtro-ubicacion"><option value="">Todas las zonas</option></select>
+      <button type="button" id="btn-todos">Ver todos</button>
+    </section>
+
+    <main id="lista-nodos" class="grilla"></main>
+  </div>
+</body>
+</html>

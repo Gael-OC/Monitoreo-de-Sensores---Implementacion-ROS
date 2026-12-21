@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Microalgas · Historial</title>
+  <link rel="stylesheet" href="/panel/estilos.css">
+  <script defer src="/panel/js/comun.js"></script>
+  <script defer src="/panel/js/historial.js"></script>
+</head>
+<body>
+  <div class="contenedor">
+    <header class="barra-superior">
+      <div class="marca">
+        <span class="marca-etiqueta">MICROALGAS</span>
+        <span class="marca-sub">Historial y descarga CSV</span>
+      </div>
+      <nav class="pestanas" aria-label="Secciones">
+        <a href="/">En vivo</a>
+        <a href="/nodos">Nodos</a>
+        <a href="/historial" aria-current="page">Historial</a>
+        <a href="/pared">Modo pared</a>
+      </nav>
+      <div class="estado-global" role="status">
+        <span class="punto" id="punto-conexion"></span>
+        <span id="texto-conexion">Conectando…</span>
+      </div>
+    </header>
+
+    <section class="barra-filtro">
+      <label for="sel-nodo">Nodo:</label>
+      <select id="sel-nodo"></select>
+      <label for="sel-rango">Rango:</label>
+      <select id="sel-rango">
+        <option value="24">Últimas 24 horas</option>
+        <option value="168">Últimos 7 días</option>
+        <option value="720">Últimos 30 días</option>
+      </select>
+      <label for="sel-resolucion">Detalle:</label>
+      <select id="sel-resolucion">
+        <option value="hora">Resumen por hora</option>
+        <option value="minuto">Por minuto (solo local)</option>
+      </select>
+      <label for="sel-sensor">Gráfico:</label>
+      <select id="sel-sensor">
+        <option value="ph">pH</option>
+        <option value="temperatura">Temperatura</option>
+        <option value="conductividad">Conductividad</option>
+        <option value="orp">ORP</option>
+        <option value="salinidad">Salinidad</option>
+      </select>
+      <button type="button" class="primario" id="btn-consultar">Actualizar</button>
+      <button type="button" id="btn-csv">Descargar CSV</button>
+    </section>
+
+    <section class="panel-grafico">
+      <h2 id="titulo-grafico">Evolución</h2>
+      <svg id="grafico-svg" class="grafico-svg" viewBox="0 0 900 260" role="img" aria-label="Gráfico histórico"></svg>
+    </section>
+
+    <div class="tabla-envoltura">
+      <table>
+        <thead id="tabla-cabecera"></thead>
+        <tbody id="tabla-cuerpo"></tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

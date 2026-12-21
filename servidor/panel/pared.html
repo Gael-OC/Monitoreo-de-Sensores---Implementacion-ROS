@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Microalgas · Modo pared</title>
+  <link rel="stylesheet" href="/panel/estilos.css">
+  <script defer src="/panel/js/comun.js"></script>
+  <script defer src="/panel/js/pared.js"></script>
+</head>
+<body class="oscuro">
+  <div class="contenedor">
+    <header class="barra-superior">
+      <div class="marca">
+        <span class="marca-etiqueta">MICROALGAS · PARED</span>
+        <span class="marca-sub" id="reloj-pared">—</span>
+      </div>
+      <nav class="pestanas" aria-label="Secciones">
+        <a href="/">Volver al panel</a>
+        <a href="/pared" aria-current="page">Modo pared</a>
+      </nav>
+      <div class="estado-global" role="status">
+        <span class="punto" id="punto-conexion"></span>
+        <span id="texto-conexion">Conectando…</span>
+      </div>
+    </header>
+    <main id="grilla-pared" class="grilla-pared"></main>
+  </div>
+</body>
+</html>
