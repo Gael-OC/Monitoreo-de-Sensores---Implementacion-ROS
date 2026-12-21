@@ -4,7 +4,7 @@ Guía paso a paso para levantar un punto nuevo con **Raspberry Pi + monitor port
 
 ```mermaid
 flowchart TD
-    A["1. Raspberry Pi con OS 64-bit e Internet"] --> B["2. Clonar repo (rama arquitectura-v2)"]
+    A["1. Raspberry Pi con OS 64-bit e Internet"] --> B["2. Clonar repo monitoreo-microalgas"]
     B --> C["3. Ejecutar sudo ./scripts/instalar_gateway.sh"]
     C --> D["4. Configurar config/local.env (ID_GATEWAY único)"]
     D --> E["5. Crear usuarios MQTT (recolector + cada ESP32)"]
@@ -24,7 +24,7 @@ flowchart TD
 ## 2. Clonar e instalar
 
 ```bash
-git clone -b arquitectura-v2 https://github.com/Gael-OC/Monitoreo-de-Sensores---Implementacion-ROS.git ~/microalgas
+git clone https://github.com/Gael-OC/monitoreo-microalgas.git ~/microalgas
 cd ~/microalgas
 sudo ./scripts/instalar_gateway.sh pi 10.42.0.1
 ```
