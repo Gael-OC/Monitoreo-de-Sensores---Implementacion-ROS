@@ -74,7 +74,19 @@ if [[ ! -d "$DIR_BUILD" ]]; then
   mkdir -p "$DIR_BUILD"
   idf.py -B "$DIR_BUILD" -DSDKCONFIG="$SDKCFG" -DPERFIL="$PERFIL" set-target "$TARGET"
 fi
+# Forzar recompilación de main.c por si credenciales_local.h se agregó después
+# de la primera compilación (__has_include no queda en .d cuando faltaba antes).
+rm -f "$DIR_BUILD/esp-idf/principal/CMakeFiles/__idf_principal.dir/main.c.obj"
 idf.py -B "$DIR_BUILD" -DSDKCONFIG="$SDKCFG" -DPERFIL="$PERFIL" build
+# Evitar SIGPIPE con set -o pipefail usando archivo temporal para strings.
+STRINGS_TMP="$(mktemp)"
+trap 'rm -f "$STRINGS_TMP"' EXIT
+strings "$DIR_BUILD/microalgas_v2.bin" > "$STRINGS_TMP"
+if grep -qE "CAMBIAR_|nodo_cambiar" "$STRINGS_TMP"; then
+  echo "ABORTADO: el binario contiene credenciales de ejemplo (CAMBIAR_/nodo_cambiar)." >&2
+  exit 1
+fi
+rm -f "$STRINGS_TMP"
 
 echo "==> 4/5 Grabando tabla de particiones y aplicación (sin tocar NVS ni phy_init)…"
 python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \

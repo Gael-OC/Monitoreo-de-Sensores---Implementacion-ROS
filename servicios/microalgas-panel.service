@@ -1,0 +1,16 @@
+[Unit]
+Description=Microalgas v2 - API FastAPI y panel web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USUARIO__
+WorkingDirectory=__RUTA_APP__
+ExecStart=__RUTA_APP__/.venv/bin/python -m uvicorn servidor.servidor:app --host __HOST_WEB__ --port __PUERTO_WEB__ --workers 1
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -109,3 +109,18 @@ class PruebasAlmacen(unittest.TestCase):
         # A los 130 s ya corresponde actualizar el doc único en Atlas
         lista3 = self.almacen.ultimas_para_atlas(cada_segundos=120, ahora=self.inicio + timedelta(seconds=130))
         self.assertEqual(len(lista3), 1)
+
+    def test_documento_atlas_expone_ph_y_temperatura_arriba(self):
+        from servidor.sincronizador import preparar_para_atlas
+        self.almacen.registrar_lectura(self._lectura(0, ph=7.123456), preservar_contexto=True)
+        hora = self.almacen.documentos('horas')[0]
+        _, doc_h = preparar_para_atlas('horas', hora)
+        claves_inicio = list(doc_h.keys())[:8]
+        self.assertIn('ph', claves_inicio)
+        self.assertIn('temperatura', claves_inicio)
+        self.assertEqual(doc_h['ph'], 7.12)
+        self.assertEqual(doc_h['muestras'], 1)
+        ultima = self.almacen.documentos('ultima_lectura')[0]
+        _, doc_u = preparar_para_atlas('ultima_lectura', ultima)
+        self.assertEqual(doc_u['ph'], 7.12)
+        self.assertNotIn('_ultima_subida_remota', doc_u)

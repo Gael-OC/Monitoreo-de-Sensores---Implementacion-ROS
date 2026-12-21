@@ -20,6 +20,78 @@ from .modelo import a_iso, ahora_utc
 logger = logging.getLogger(__name__)
 
 
+DECIMALES_ATLAS = {
+    'temperatura': 1,
+    'ph': 2,
+    'conductividad': 0,
+    'tds': 0,
+    'salinidad': 1,
+    'orp': 0,
+    'gravedad_especifica': 3,
+}
+
+
+def _redondear(metrica: str, valor):
+    if valor is None or isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    dec = DECIMALES_ATLAS.get(metrica, 2)
+    return round(float(valor), dec)
+
+
+def preparar_para_atlas(tipo: str, doc: dict) -> tuple[dict, dict]:
+    """Arma el documento compacto y legible en MongoDB Atlas.
+
+    Pone `temperatura`, `ph` y el resto de métricas redondeadas al principio del
+    documento para que cualquier persona las lea al abrir Atlas/Compass, sin
+    perder el detalle completo en `resumen` o `mediciones`.
+    """
+    revision = doc.get('_revision') or f'{time.time_ns():020d}'
+    limpio: dict = {'_id': doc['_id']}
+
+    for campo in ('gateway_id', 'nodo', 'timestamp', 'contexto'):
+        if campo in doc:
+            limpio[campo] = doc[campo]
+
+    if tipo == 'horas':
+        resumen = doc.get('resumen') or {}
+        for metrica, datos in sorted(resumen.items()):
+            limpio[metrica] = _redondear(metrica, datos.get('promedio'))
+        limpio['muestras'] = doc.get('total_muestras', 0)
+        limpio['muestras_excluidas'] = doc.get('muestras_excluidas', 0)
+        limpio['fuente'] = doc.get('fuente', 'gateway_v2')
+        limpio['resumen'] = resumen
+        if doc.get('requiere_conciliacion'):
+            limpio['requiere_conciliacion'] = True
+            limpio['resumen_recuperado'] = doc.get('resumen_recuperado')
+    elif tipo == 'ultima_lectura':
+        mediciones = doc.get('mediciones') or {}
+        for metrica, datos in sorted(mediciones.items()):
+            limpio[metrica] = _redondear(metrica, datos.get('valor'))
+        conn = doc.get('estado_conexion') or {}
+        if 'conectado' in conn:
+            limpio['conectado'] = conn['conectado']
+        if 'rssi_dbm' in conn:
+            limpio['rssi_dbm'] = conn['rssi_dbm']
+        limpio['estado_sonda'] = doc.get('estado_sonda', 'sin_definir')
+        limpio['mediciones'] = mediciones
+        if doc.get('diagnostico'):
+            limpio['diagnostico'] = doc['diagnostico']
+    else:
+        for k, v in doc.items():
+            if k not in {'_id', '_ultima_subida_remota', '_revision'}:
+                limpio[k] = v
+
+    limpio['_revision'] = revision
+    filtro = {
+        '_id': limpio['_id'],
+        '$or': [
+            {'_revision': {'$lte': revision}},
+            {'_revision': {'$exists': False}},
+        ],
+    }
+    return filtro, limpio
+
+
 class SincronizadorAtlas:
     def __init__(self, config: Configuracion):
         self.config = config
@@ -70,23 +142,14 @@ class SincronizadorAtlas:
         self.coleccion('ultima_lectura').create_index([('gateway_id', 1), ('nodo', 1)])
 
     @staticmethod
-    def preparar(doc: dict) -> tuple[dict, dict]:
-        limpio = {k: v for k, v in doc.items() if k != '_ultima_subida_remota'}
-        revision = limpio.setdefault('_revision', f'{time.time_ns():020d}')
-        filtro = {
-            '_id': limpio['_id'],
-            '$or': [
-                {'_revision': {'$lte': revision}},
-                {'_revision': {'$exists': False}},
-            ],
-        }
-        return filtro, limpio
+    def preparar(tipo: str, doc: dict) -> tuple[dict, dict]:
+        return preparar_para_atlas(tipo, doc)
 
     def subir_documento(self, tipo: str, doc: dict) -> None:
         self.conectar()
         if self.bd is None:
             raise ConnectionError('MongoDB no está configurado')
-        filtro, limpio = self.preparar(doc)
+        filtro, limpio = self.preparar(tipo, doc)
         try:
             self.coleccion(tipo).replace_one(filtro, limpio, upsert=True)
         except DuplicateKeyError:
@@ -130,7 +193,7 @@ class SincronizadorAtlas:
         subidos = 0
         for tipo in {fila[0] for fila in lote}:
             filas = [f for f in lote if f[0] == tipo]
-            operaciones = [ReplaceOne(*self.preparar(f[2]), upsert=True) for f in filas]
+            operaciones = [ReplaceOne(*self.preparar(tipo, f[2]), upsert=True) for f in filas]
             try:
                 self.coleccion(tipo).bulk_write(operaciones, ordered=False)
             except BulkWriteError as error:
@@ -147,7 +210,7 @@ class SincronizadorAtlas:
         ultimas_subidas = 0
         if ultimas:
             marca = a_iso(ahora_utc())
-            operaciones = [ReplaceOne(*self.preparar(f[2]), upsert=True) for f in ultimas]
+            operaciones = [ReplaceOne(*self.preparar('ultima_lectura', f[2]), upsert=True) for f in ultimas]
             try:
                 self.coleccion('ultima_lectura').bulk_write(operaciones, ordered=False)
             except BulkWriteError as error:
