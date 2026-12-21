@@ -374,3 +374,9 @@ Si abres un chat nuevo, basta con pegar algo como:
   - `docs/ARQUITECTURA.md` (procesos, mapa archivo por archivo, tópicos MQTT y `erDiagram` de las 5 colecciones Atlas para 20×20 nodos).
   - `docs/INSTALACION_RASPBERRY_PI.md`, `docs/HARDWARE_Y_CABLEADO.md`, `docs/CALIBRACION.md` y `docs/OPERACION_Y_FALLAS.md`.
 - **Publicación:** verificado cero secretos en el historial; publicadas en `origin` la rama `arquitectura-v2`, la rama `legado-ros` y la etiqueta `legado-ros`.
+
+### 2026-12-21 — Auditoría de arranque y reconexión ESP32-antes-que-PC
+- **2 riesgos reales detectados y corregidos en `lab-pc` (sin reiniciar el Hotspot ni cortar nodos):**
+  1. `mosquitto.service` solo tenía `After=network.target` y `Restart=on-failure` (con `ip_nonlocal_bind=0`), por lo que en un reinicio habría fallado al bindear `10.42.0.1:1883` antes de `usb-hotspot.service`. Se creó `/etc/systemd/system/mosquitto.service.d/esperar-hotspot.conf` (`After=network-online.target usb-hotspot.service`, `StartLimitIntervalSec=0`, `Restart=always`, `RestartSec=5`) y se agregó el mismo drop-in en `scripts/instalar_gateway.sh` para futuras Raspberry Pi.
+  2. El perfil `Hotspot` (`e5fc02e1-bc89-4d4d-b3fe-0701eefcac6e`) tenía `802-11-wireless.band: --` (auto en dongle dual-band 2,4/5 GHz). Se fijó `802-11-wireless.band bg` para garantizar siempre 2,4 GHz.
+- **Verificado:** `red_wifi.c` reintenta cada 15 s indefinidamente sin `esp_restart()`, `cliente_mqtt.c` reconecta cada 5 s y `recolector.py` reconecta indefinidamente. Los 3 ESP siguen en línea (`62/62` lecturas, `0` fallos, `0` errores `rtw88` desde `14:36 -03`). Pendiente prueba física de reinicio completo del PC cuando haya ventana.

@@ -67,6 +67,19 @@ for tpl in microalgas-recolector.service microalgas-panel.service; do
 done
 
 systemctl daemon-reload
-systemctl enable microalgas-recolector.service microalgas-panel.service
+mkdir -p /etc/systemd/system/mosquitto.service.d
+cat > /etc/systemd/system/mosquitto.service.d/esperar-red.conf <<'EOF'
+[Unit]
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Restart=always
+RestartSec=5
+EOF
+chmod 644 /etc/systemd/system/mosquitto.service.d/esperar-red.conf
+systemctl daemon-reload
+systemctl enable mosquitto.service microalgas-recolector.service microalgas-panel.service
 echo "Instalación lista. Revisa config/local.env y luego ejecuta:"
 echo "  sudo systemctl restart mosquitto microalgas-recolector microalgas-panel"
