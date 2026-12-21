@@ -203,10 +203,18 @@ class AlmacenSQLite:
                 (clave,),
             ).fetchone()
             meta = json.loads(fila_eq[0]) if fila_eq else self.equipo(gateway, nodo, conexion=db)
+            cambios_eq = False
             if not fila_eq:
-                meta['tipo'] = item.get('tipo', meta['tipo'])
-                meta['firmware'] = item.get('firmware', '')
-                meta['calibracion'] = item.get('calibracion', 'sin_calibrar')
+                cambios_eq = True
+            tipo_lectura = item.get('tipo')
+            if tipo_lectura and meta.get('tipo') != tipo_lectura and (not fila_eq or not meta.get('actualizado_en')):
+                meta['tipo'] = tipo_lectura
+                cambios_eq = True
+            for c_eq in ('firmware', 'calibracion'):
+                if item.get(c_eq) and meta.get(c_eq) != item[c_eq] and (not fila_eq or not meta.get('actualizado_en')):
+                    meta[c_eq] = item[c_eq]
+                    cambios_eq = True
+            if cambios_eq:
                 self.guardar(db, 'equipos', meta, pendiente=True)
             if not preservar_contexto:
                 item['contexto'] = meta['contexto']

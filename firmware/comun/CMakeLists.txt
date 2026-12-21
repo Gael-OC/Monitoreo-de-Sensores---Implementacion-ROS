@@ -1,0 +1,19 @@
+idf_component_register(
+    SRCS
+        "reloj.c"
+        "cola_horas.c"
+        "mensaje_json.c"
+        "red_wifi.c"
+        "cliente_mqtt.c"
+    INCLUDE_DIRS
+        "."
+        "../perfiles"
+    REQUIRES
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_timer
+        nvs_flash
+        mqtt
+        json
+)

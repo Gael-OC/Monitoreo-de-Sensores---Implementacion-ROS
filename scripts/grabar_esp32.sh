@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# ============================================================================
+# Compila, respalda (con verificación SHA-256) y graba un ESP32 con un perfil.
+#
+# Uso:
+#   ./scripts/grabar_esp32.sh <perfil> <ruta_usb_by_path> [mac_esperada]
+#
+# Ejemplo (multiparámetro):
+#   ./scripts/grabar_esp32.sh esp32_clasico_multiparam \
+#     /dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.0-port0 A842E3484AC0
+#
+# Perfiles válidos:
+#   esp32_clasico_multiparam | esp32_clasico_analogico | esp32_s3_analogico
+# ============================================================================
+set -euo pipefail
+
+if [[ $# -lt 2 ]]; then
+  echo "Uso: $0 <perfil> <ruta_usb_by_path> [mac_esperada]" >&2
+  exit 1
+fi
+
+PERFIL="$1"
+PUERTO="$2"
+MAC_ESPERADA="${3:-}"
+RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
+DIR_FW="$RAIZ/firmware"
+DIR_BUILD="$DIR_FW/build_${PERFIL}"
+
+case "$PERFIL" in
+  esp32_clasico_multiparam|esp32_clasico_analogico) TARGET="esp32" ;;
+  esp32_s3_analogico) TARGET="esp32s3" ;;
+  *) echo "Perfil desconocido: $PERFIL" >&2; exit 1 ;;
+esac
+
+if [[ ! -e "$PUERTO" ]]; then
+  echo "No existe el puerto serie: $PUERTO" >&2
+  exit 1
+fi
+if [[ ! -f "$DIR_FW/credenciales_local.h" ]]; then
+  echo "Falta $DIR_FW/credenciales_local.h (cópialo desde credenciales_ejemplo.h)" >&2
+  exit 1
+fi
+if ! command -v idf.py >/dev/null 2>&1; then
+  echo "Carga primero ESP-IDF: source ~/esp/v5.5.2/esp-idf/export.sh" >&2
+  exit 1
+fi
+
+echo "==> 1/5 Verificando identidad física de la placa en $PUERTO…"
+INFO_MAC="$(python3 -m esptool --chip "$TARGET" --port "$PUERTO" read_mac)"
+echo "$INFO_MAC"
+MAC_REAL="$(echo "$INFO_MAC" | awk '/MAC:/ {print toupper($2)}' | tail -n 1 | tr -d ':')"
+if [[ -n "$MAC_ESPERADA" ]]; then
+  MAC_LIMPIA="$(echo "$MAC_ESPERADA" | tr '[:lower:]' '[:upper:]' | tr -d ':')"
+  if [[ "$MAC_REAL" != "$MAC_LIMPIA" ]]; then
+    echo "ABORTADO: MAC esperada=$MAC_LIMPIA, MAC real=$MAC_REAL" >&2
+    exit 1
+  fi
+fi
+
+echo "==> 2/5 Respaldando flash actual (4 MB) con verificación…"
+MARCA="$(date -u +%Y%m%dT%H%M%SZ)"
+RESPALDO="$RAIZ/respaldos/esp32-${MAC_REAL}-${MARCA}"
+mkdir -p "$RESPALDO"
+chmod 700 "$RESPALDO"
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
+  read_flash 0x0 0x400000 "$RESPALDO/flash_completa.bin"
+sha256sum "$RESPALDO/flash_completa.bin" > "$RESPALDO/SHA256SUMS"
+echo "Respaldo guardado en: $RESPALDO"
+
+echo "==> 3/5 Compilando $PERFIL ($TARGET)…"
+cd "$DIR_FW"
+SDKCFG="$DIR_BUILD/sdkconfig"
+if [[ ! -d "$DIR_BUILD" ]]; then
+  mkdir -p "$DIR_BUILD"
+  idf.py -B "$DIR_BUILD" -DSDKCONFIG="$SDKCFG" -DPERFIL="$PERFIL" set-target "$TARGET"
+fi
+idf.py -B "$DIR_BUILD" -DSDKCONFIG="$SDKCFG" -DPERFIL="$PERFIL" build
+
+echo "==> 4/5 Grabando tabla de particiones y aplicación (sin tocar NVS ni phy_init)…"
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
+  write_flash --flash_mode dio --flash_size 4MB --flash_freq 40m \
+  0x8000 "$DIR_BUILD/partition_table/partition-table.bin" \
+  0x10000 "$DIR_BUILD/microalgas_v2.bin"
+
+echo "==> 5/5 Verificando digests escritos en flash…"
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
+  verify_flash --diff yes \
+  0x8000 "$DIR_BUILD/partition_table/partition-table.bin" \
+  0x10000 "$DIR_BUILD/microalgas_v2.bin"
+
+echo "Listo: placa $MAC_REAL actualizada con $PERFIL. Reversa en $RESPALDO/flash_completa.bin"

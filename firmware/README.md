@@ -4,10 +4,27 @@ Código en **ESP-IDF (C)** organizado para que editar un pin, una calibración o
 
 ## Carpetas
 
-- `comun/`: Wi-Fi (`802.11b/g`, sin imprimir contraseñas), reloj UTC, cola de 336 horas en flash NVS, cliente MQTT y armado de mensajes JSON.
-- `sensores/`: drivers independientes (`adc_interno`, plantilla `adc_externo` para ADS1115 I2C, `multiparametro_rs485` para CWT-MS8-S) y `calibracion` separada del hardware.
+- `comun/`: Wi-Fi (`802.11b/g`, sin imprimir contraseñas), reloj UTC, cola de 336 horas (14 días) en flash NVS (`cola_horas`), cliente MQTT con `Last Will` y armado de JSON v2.
+- `sensores/`: drivers independientes (`adc_interno.c`, `adc_externo.c` para ADS1115 I2C, `multiparametro_rs485.c` para CWT-MS8-S) y `calibracion.c` separada del hardware.
 - `actuadores/`: reservado para el ciclo autónomo de inmersión/estanque de muestra de pH (Fase 6).
-- `perfiles/`: **un archivo `.h` corto por placa/configuración** (pines, tipo de sensor, intervalos) y el inventario físico `pines_y_placas.md`.
+- `perfiles/`: **un archivo `.h` corto por placa/configuración** (`esp32_clasico_multiparam.h`, `esp32_clasico_analogico.h`, `esp32_s3_analogico.h`) y el inventario físico [`pines_y_placas.md`](perfiles/pines_y_placas.md).
 - `principal/`: `main.c`, corto y legible (iniciar → muestrear → guardar en cola → enviar por MQTT).
 
-La implementación se ejecuta en la **Fase 3** de [`../docs/PLAN_REDESIGN_V2.md`](../docs/PLAN_REDESIGN_V2.md).
+## Cómo compilar y grabar en 3 pasos
+
+1. Copiar credenciales privadas (no se suben a Git):
+   ```bash
+   cp firmware/credenciales_ejemplo.h firmware/credenciales_local.h
+   ```
+2. Cargar ESP-IDF (`v5.5.2` en `lab-pc`):
+   ```bash
+   source ~/esp/v5.5.2/esp-idf/export.sh
+   ```
+3. Respaldar, compilar, grabar y verificar con un solo comando:
+   ```bash
+   ./scripts/grabar_esp32.sh esp32_clasico_multiparam \
+     /dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.0-port0 A842E3484AC0
+   ```
+
+> Para pruebas de compilación sin conectar placas:
+> `cd firmware && idf.py -B build_mp -DPERFIL=esp32_clasico_multiparam set-target esp32 && idf.py -B build_mp -DPERFIL=esp32_clasico_multiparam build`

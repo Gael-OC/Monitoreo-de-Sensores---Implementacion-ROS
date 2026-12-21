@@ -50,7 +50,7 @@ class PruebasModelo(unittest.TestCase):
                 'mediciones': {'ph': {'valor': float('nan'), 'unidad': 'pH', 'calidad': 'valida'}},
             }, gateway_id='lab-pc')
 
-    def test_hora_nodo_valida_y_rechaza_hora_abierta(self):
+    def test_hora_nodo_valida_acepta_fragmento_en_curso_y_rechaza_futura(self):
         seg = modelo.validar_hora_nodo({
             'version': 2,
             'nodo': 'a842e3484ac0',
@@ -65,13 +65,26 @@ class PruebasModelo(unittest.TestCase):
         self.assertEqual(seg['id'], 'A842E3484AC0:b1:1')
         self.assertEqual(seg['mascara_minutos'], 7)
 
+        # Fragmento sellado por reinicio a mitad de hora en curso (14:00Z recibido a las 14:30Z): OK
+        parcial = modelo.validar_hora_nodo({
+            'version': 2,
+            'nodo': 'a842e3484ac0',
+            'arranque': 'b1',
+            'secuencia': 2,
+            'hora_utc': '2026-12-01T14:00:00Z',
+            'mascara_minutos': 1,
+            'estadisticos': {'ph': {'suma': 7.0, 'minimo': 7.0, 'maximo': 7.0, 'conteo': 1, 'unidad': 'pH'}},
+        }, gateway_id='lab-pc', ahora=self.ahora + timedelta(minutes=30))
+        self.assertEqual(parcial['hora_utc'], '2026-12-01T14:00:00.000+00:00')
+
+        # Hora futura (15:00Z cuando son 14:00Z): rechazada
         with self.assertRaises(ValueError):
             modelo.validar_hora_nodo({
                 'version': 2,
                 'nodo': 'a842e3484ac0',
                 'arranque': 'b1',
-                'secuencia': 2,
-                'hora_utc': '2026-12-01T14:00:00Z',
+                'secuencia': 3,
+                'hora_utc': '2026-12-01T15:00:00Z',
                 'mascara_minutos': 1,
                 'estadisticos': {'ph': {'suma': 7.0, 'minimo': 7.0, 'maximo': 7.0, 'conteo': 1, 'unidad': 'pH'}},
             }, gateway_id='lab-pc', ahora=self.ahora)

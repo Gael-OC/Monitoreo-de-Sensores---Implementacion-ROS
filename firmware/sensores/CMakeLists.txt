@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "calibracion.c"
+        "multiparametro_rs485.c"
+        "adc_interno.c"
+        "adc_externo.c"
+    INCLUDE_DIRS
+        "."
+        "../comun"
+        "../perfiles"
+    REQUIRES
+        comun
+        esp_adc
+        driver
+)

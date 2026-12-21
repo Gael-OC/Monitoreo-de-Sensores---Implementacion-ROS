@@ -6,14 +6,15 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-21` (sesión de diagnóstico, recuperación Wi-Fi y definición de arquitectura).
+- **Última actualización:** `2026-12-21` (Fase 3 completada y piloto físico v2 validado en `A842E3484AC0`).
 - **Estado del laboratorio (`lab-pc`, `100.123.194.120`):**
-  - Wi-Fi **recuperado y estable** con los 4 ESP publicando (`08D1F9261810`, `14C19F28A928`, `CC7B5CF1E3CC`, `A842E3484AC0`).
-  - Mitigación aplicada en `lab-pc`: `/etc/modprobe.d/rtw88.conf` (`options rtw88_core disable_lps_deep=y`) y activa en vivo (`Y`). 0 errores `failed to get tx report from firmware` desde `2026-12-21 14:36:00 -03`.
-  - Colector actual sigue en producción con `MONITOR_HOURLY_ONLY=1` y ROS todavía activo hasta completar migración.
-  - Los datos actuales de sensores **no están calibrados / están fuera del agua**: sirven solo para probar conexión. Se respaldarán y limpiarán en la Fase 7.
-- **Fase activa:** **Fase 3 — Nuevo firmware ESP32 en español (piloto en 1 solo nodo).**
-- **Próximo paso exacto a ejecutar:** Tarea `3.1` (estructura ESP-IDF en `firmware/`, `CMakeLists.txt`, tabla de particiones con `cola_horas` de 384 KiB y `sdkconfig.defaults`).
+  - Wi-Fi estable con `disable_lps_deep=y`: **0 errores `rtw88`** desde `2026-12-21 14:36:00 -03` (>3 horas).
+  - **`A842E3484AC0` (Multiparámetro):** **ya corre firmware v2 (MQTT, sin ROS)** reportando al recolector sombra v2 (`~/.local/state/microalgas-v2-pilot/datos/piloto.sqlite3`, `cola_pendiente=0`, `descartadas=0`, `equipos.tipo=multiparametro`). Por eso en el panel antiguo (puerto `8000`) aparece detenido desde `20:32:19 UTC` — es lo esperado. Respaldo de reversión verificado en `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/`.
+  - **`08D1F9261810`, `14C19F28A928`, `CC7B5CF1E3CC`:** siguen estables en producción antigua (ROS) sin interrupciones.
+  - **Mosquitto activo** en `127.0.0.1:1883` y `10.42.0.1:1883` con autenticación (`allow_anonymous false`) y regla UFW acotada a `wlx7820516a295a` (`10.42.0.0/24`).
+  - *Nota de diseño del panel (pedido del usuario `2026-12-21`):* el panel funcional de Fase 2 es temporal; al final se **restaurará el diseño visual original** (`legado-ros:monitoring/static/`: microalga ASCII, topología SVG, escala de pH, señales en vivo) conectado a la API v2.
+- **Fase activa:** **Fase 4 — Despliegue en `lab-pc`, migración de los otros ESP y ADC externo.**
+- **Próximo paso exacto a ejecutar:** Tarea `4.1` (`scripts/instalar_gateway.sh`, `scripts/actualizar.sh`, `scripts/respaldar.sh` y plantillas en `servicios/`).
 - **Cómo debe trabajar el próximo agente/sesión:**
   1. Leer solo esta sección, la **Fase activa** y la última entrada de la **§ Bitácora de ejecución**.
   2. Ejecutar **un paso o un bloque chico por vez**, probarlo, marcar `[x]` aquí y actualizar **Punto de reanudación actual**.
@@ -209,22 +210,22 @@ Monitoreo-Microalgas/
 
 ---
 
-### Fase 3 — Nuevo firmware ESP32 en español (piloto en 1 solo nodo)
+### Fase 3 — Nuevo firmware ESP32 en español (piloto en 1 solo nodo) (completada)
 > **Criterio de término:** un solo ESP32 (`A842E3484AC0`) respaldado previamente corre el nuevo firmware con MQTT, sigue midiendo durante un corte real de Wi-Fi/broker, sobrevive a un reinicio con cola pendiente, sincroniza reloj, vacía la cola tras acuse post-`commit` y no imprime contraseñas por consola.
 
-- [ ] `3.1` Configurar compilación limpia ESP-IDF en `firmware/` (`CMakeLists.txt`, `partitions` con `cola_horas` de 384 KiB compatible con los offsets verificados, `sdkconfig.defaults`).
-- [ ] `3.2` `firmware/comun/red_wifi.c/.h`: estación Wi-Fi en modo `802.11b/g` (compatibilidad Broadcom RPi), sin reinicio automático al perder Wi-Fi, reconexión progresiva limpia, **sin imprimir jamás la contraseña**.
-- [ ] `3.3` `firmware/comun/reloj.c/.h`: sincronización desde `microalgas/sistema/hora_utc` (y respaldo SNTP opcional si hay acceso).
-- [ ] `3.4` `firmware/comun/cola_horas.c/.h`: portar y traducir `hour_queue.c` (336 segmentos en NVS, checkpoint cada 5 muestras, contador `horas_descartadas`, horas sin reloj con fecha nula, borrado solo al coincidir ID exacto del acuse).
-- [ ] `3.5` `firmware/comun/mensaje_json.c/.h` y `cliente_mqtt.c/.h`: serialización JSON v2 legible, `Last Will` en `.../estado`, publicación de lectura/hora y recepción de `.../acuse`, `.../orden` y `hora_utc`.
-- [ ] `3.6` `firmware/sensores/calibracion.c/.h` y `multiparametro_rs485.c/.h`: separar adquisición Modbus (con códigos de error `MODBUS_SIN_RESPUESTA` / `MODBUS_CRC` reportados explícitamente!) de las constantes de calibración.
-- [ ] `3.7` `firmware/sensores/adc_interno.c/.h` y plantilla `firmware/sensores/adc_externo.c/.h` (ADS1115 I2C) implementando la misma interfaz `sensor_leer()`.
-- [ ] `3.8` `firmware/perfiles/`: crear `esp32_clasico_multiparam.h`, `esp32_clasico_analogico.h`, `esp32_s3_analogico.h` y tabla `pines_y_placas.md`.
-- [ ] `3.9` `firmware/principal/main.c`: breve y legible (tarea de muestreo desacoplada de red/MQTT).
-- [ ] `3.10` `scripts/grabar_esp32.sh`: verifica MAC y ruta USB `/dev/serial/by-path/...`, respalda flash completa + verifica SHA-256, compila el perfil indicado, graba solo tabla+app cuando sea compatible y verifica digests.
-- [ ] `3.11` Compilar las 3 variantes en ESP-IDF 5.5.2 en `lab-pc`.
-- [ ] `3.12` **Piloto físico en `A842E3484AC0`:** confirmar respaldo previo, grabar firmware v2, verificar lectura Modbus + JSON + MQTT + SQLite + `ultima_lectura` en Atlas.
-- [ ] `3.13` **Pruebas de corte reales en `A842E3484AC0`:** (a) cortar broker/red y confirmar que sigue midiendo, (b) reiniciar ESP con cola pendiente, (c) reconectar con MongoDB simulado caído y confirmar acuse post-commit SQLite, (d) verificar que reenvíos duplicados no inflan conteos y (e) probar reloj sin sincronizar.
+- [x] `3.1` `firmware/CMakeLists.txt`, `firmware/partitions_microalgas.csv` (`cola_horas` de 384 KiB en `0x110000`, compatible con offsets actuales) y `firmware/sdkconfig.defaults`.
+- [x] `3.2` `firmware/comun/red_wifi.c/.h`: modo `802.11b/g`, reconexión suave sin reiniciar el ESP32, RSSI y **cero contraseñas en consola**.
+- [x] `3.3` `firmware/comun/reloj.c/.h`: sincronización UTC desde `microalgas/sistema/hora_utc`.
+- [x] `3.4` `firmware/comun/cola_horas.c/.h`: 336 ranuras en NVS (`sizeof(segmento_hora_t)=224` bytes → ~73,5 KiB crudos en 384 KiB), checkpoint cada 5 muestras, `descartadas`, horas sin reloj (`hora_utc: null`) y liberación solo con acuse exacto (`<MAC>:<ARRANQUE>:<SECUENCIA>`). Validada en C nativo (338 h → 336 guardadas + 1 descarte + acuse).
+- [x] `3.5` `firmware/comun/mensaje_json.c/.h` (validado C ↔ Python byte-a-byte con máscara de 60 bits y `null` en inválidas) y `firmware/comun/cliente_mqtt.c/.h` (`Last Will`, `hora_utc`, `acuse`, `orden`).
+- [x] `3.6` `firmware/sensores/calibracion.c/.h` y `firmware/sensores/multiparametro_rs485.c/.h` (errores explícitos `MODBUS_SIN_RESPUESTA`, `MODBUS_CRC`, `MODBUS_EXCEPCION`, `MODBUS_RESPUESTA_INVALIDA`).
+- [x] `3.7` `firmware/sensores/adc_interno.c/.h` y `firmware/sensores/adc_externo.c/.h` (driver ADS1115 I2C 16-bit listo para cuando lleguen los conversores).
+- [x] `3.8` `firmware/perfiles/` (`perfil_activo.h`, `esp32_clasico_multiparam.h`, `esp32_clasico_analogico.h`, `esp32_s3_analogico.h`, `pines_y_placas.md`) y `firmware/credenciales_ejemplo.h`.
+- [x] `3.9` `firmware/principal/main.c` y `firmware/principal/CMakeLists.txt` (2 tareas limpias: muestreo y red).
+- [x] `3.10` `scripts/grabar_esp32.sh` (verificación MAC, respaldo 4 MB + SHA-256, `sdkconfig` aislado por perfil, grabado tabla+app y `verify_flash`).
+- [x] `3.11` Los 3 perfiles compilaron en **ESP-IDF 5.5.2** en `lab-pc`: `esp32_clasico_multiparam` (`0xe0170`, 12 % libre), `esp32_clasico_analogico` (`0xdc680`, 14 % libre), `esp32_s3_analogico` (`0xdc300`, 14 % libre).
+- [x] `3.12` **Piloto físico en `A842E3484AC0`:** respaldo verificado, grabado solo `0x8000` y `0x10000`, digests OK, conexión Wi-Fi/MQTT sin filtrar clave, reloj UTC sincronizado, 7 mediciones CWT-MS8-S guardadas en `piloto.sqlite3` y orden en vivo `medir_ahora` confirmada (<4 s).
+- [x] `3.13` **Pruebas reales de corte y reinicio en `A842E3484AC0`:** Mosquitto detenido + reinicio RTS → `Cola lista: 1/336 horas pendientes` → reconexión automática → vaciado tras acuse post-commit (`hora: recibidos=2, guardados=2, rechazados=0`), preservación de `horas_sin_fecha` y **corrección de bug real** (aceptar segmentos parciales de la hora en curso por reinicio sin bloquear la FIFO, manteniendo Atlas solo con horas cerradas). *Nota: desborde de 336 h y duplicados/manipulación fueron probados en tests nativos C y Python; MongoDB estuvo desconectado (`MONGO_URI=""`) en todo el piloto sombra.*
 
 ---
 
@@ -239,6 +240,8 @@ Monitoreo-Microalgas/
 - [ ] `4.6` Identificar físicamente y confirmar puerto USB de `CC7B5CF1E3CC` antes de respaldar y migrar (revisar ubicación/RSSI por el 12 % de `rx_duplicates`).
 - [ ] `4.7` Cuando lleguen los **ADS1115**: completar `adc_externo.c`, probar en banco con multímetro y buffers, y activar `USAR_ADC_EXTERNO = 1` en un perfil piloto.
 - [ ] `4.8` Corregir arranque doble de `usb-hotspot.service` en `lab-pc` (y confirmar estabilidad prolongada de `rtw88_8821au` con `disable_lps_deep=y`).
+- [ ] `4.9` *(Pulido menor Mosquitto)* Ajustar propietario de `/etc/mosquitto/usuarios_microalgas.pwd` (`chown mosquitto`) para eliminar el aviso de versiones futuras de Mosquitto.
+- [ ] `4.10` *(Diseño del panel — pendiente para el cierre visual)* Restaurar el diseño visual original de `legado-ros:monitoring/static/` (microalga ASCII, topología SVG, escala de pH, señales en vivo y modo pared) conectado a la API v2 `/api/v1/nodos` y `/api/v1/historial`.
 
 ---
 
@@ -312,3 +315,15 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Pruebas ejecutadas:** `paho-mqtt==2.2.0` instalado en `.venv` (via `uv`). `unittest discover -s pruebas -p "probar_*.py"` → **23/23 OK** (incluye 20 nodos simulados, cola de 336 h, retención de 7 d condicionada a Atlas, modo alerta/crítico de disco, acuse post-commit SQLite, modo central sin minutos/órdenes directas). `node --check` → OK en los 6 JS.
 - **Nota:** falta probar la integración real contra un daemon `mosquitto` en la Fase 4 y revisar el CSV/panel en navegador si se desea ajustar estilos antes de desplegar.
 - **Siguiente paso exacto:** Fase 3, tarea `3.1` (estructura ESP-IDF v2 en `firmware/`, `CMakeLists.txt`, tabla de particiones con `cola_horas` y `sdkconfig.defaults`).
+
+### 2026-12-21 — Fase 3 completada: firmware v2, compilación de 3 perfiles y piloto MQTT real en `A842E3484AC0`
+- **Firmware creado (`firmware/`):** `CMakeLists.txt`, `partitions_microalgas.csv`, `sdkconfig.defaults`, `credenciales_ejemplo.h`, `comun/` (`tipos.h`, `reloj`, `cola_horas`, `mensaje_json`, `red_wifi`, `cliente_mqtt`), `sensores/` (`sensor.h`, `calibracion`, `multiparametro_rs485`, `adc_interno`, `adc_externo` ADS1115 I2C), `perfiles/` (`esp32_clasico_multiparam.h`, `esp32_clasico_analogico.h`, `esp32_s3_analogico.h`, `pines_y_placas.md`), `principal/main.c` y `scripts/grabar_esp32.sh`.
+- **Compilación ESP-IDF 5.5.2 en `lab-pc`:** los 3 perfiles compilaron OK (`multiparam` 12 % libre, `analogico` v1 14 % libre, `s3` 14 % libre). Se corrigieron `-Werror=format-truncation` en `reloj.c` y aislamiento de `sdkconfig` por build (`-DSDKCONFIG=<build>/sdkconfig`).
+- **Mosquitto y piloto sombra en `lab-pc`:** instalado `mosquitto` (2.0.18), corregido `config/mosquitto/microalgas.conf` (duplicado de `persistence_location` en Ubuntu), regla UFW acotada `1883/tcp` solo en `wlx7820516a295a` (`10.42.0.0/24`), venv aislado `~/.local/state/microalgas-v2-pilot/.venv`, claves privadas en `credenciales_local.h` y `config/local.env` (`0600`).
+- **Piloto físico `A842E3484AC0`:** respaldo verificado (`edge-A842E3484AC0-20261221T154245Z`, SHA-256 OK), grabado solo `0x8000` y `0x10000`, `verify_flash` OK, consola limpia sin clave, Wi-Fi `rssi -50 dBm`, reloj UTC sincronizado, 7 mediciones Modbus en SQLite sombra y orden en vivo `medir_ahora` respondida en <4 s.
+- **2 bugs reales detectados y corregidos en el piloto:**
+  1. `servidor/modelo.py`: los segmentos parciales de la hora en curso sellados tras un reinicio a mitad de hora eran rechazados (`No se acepta un resumen cuya hora aún no termina`) y bloqueaban la cabeza de la cola FIFO hasta el fin de la hora. Ahora se aceptan en SQLite (solo se rechazan horas futuras), mientras Atlas sigue esperando al cierre horario.
+  2. `servidor/almacen.py`: si `estado` llegaba antes que la primera `lectura`, `equipos.tipo` quedaba como `analogico`. Ahora se actualiza automáticamente al llegar la primera lectura mientras no exista edición manual (`actualizado_en`).
+- **Verificación tras arreglos:** suite local `pruebas/` → **24/24 OK**; en vivo `A842E3484AC0` vació la cola (`hora: recibidos=2, guardados=2, rechazados=0`, `cola_pendiente=0`, `descartadas=0`, `equipos.tipo=multiparametro`), `horas_sin_fecha` preservada, los otros 3 ESP siguieron activos y `rtw88` mantuvo **0 errores** desde las `14:36 -03`.
+- **Feedback de UI registrado:** restaurar diseño visual original (`legado-ros:monitoring/static/`) al final (tarea `4.10`).
+- **Siguiente paso exacto:** Fase 4, tarea `4.1` (`scripts/instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh` y plantillas `servicios/`).

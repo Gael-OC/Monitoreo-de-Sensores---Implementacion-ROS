@@ -236,8 +236,10 @@ def validar_hora_nodo(datos: dict, *, gateway_id: str, ahora: datetime | None = 
         if hora < EPOCA_MINIMA_VALIDA or hora.minute != 0 or hora.second != 0 or hora.microsecond != 0:
             raise ValueError('hora_utc debe ser una fecha válida alineada a hora exacta en UTC')
         referencia = ahora or ahora_utc()
-        if hora + timedelta(hours=1) > referencia + timedelta(minutes=2):
-            raise ValueError('No se acepta un resumen cuya hora aún no termina')
+        # Aceptamos fragmentos de la hora en curso (ej. tras un reinicio a mitad de hora)
+        # para no bloquear la cola FIFO del ESP32; Atlas sigue esperando al cierre horario.
+        if hora > referencia + timedelta(minutes=2):
+            raise ValueError('No se acepta un resumen de una hora futura')
         hora_iso = a_iso(hora)
 
     mascara = _validar_entero_no_negativo(

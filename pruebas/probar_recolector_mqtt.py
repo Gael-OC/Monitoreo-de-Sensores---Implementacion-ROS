@@ -125,3 +125,27 @@ class PruebasRecolectorMQTT(unittest.TestCase):
         ultima = self.almacen.documentos('ultima_lectura')[0]
         self.assertFalse(ultima['estado_conexion']['conectado'])
         self.assertEqual(ultima['mediciones']['temperatura']['valor'], 24.5)
+
+    def test_tipo_equipo_se_corrige_si_estado_llega_antes_que_lectura(self):
+        est = json.dumps({'conectado': True, 'firmware': '2.0.0'}).encode()
+        procesar_mensaje(
+            'microalgas/lab-pc/A842E3484AC0/estado', est,
+            config=_cfg(self.ruta), almacen=self.almacen, estado=self.estado,
+            publicar_acuse=self._publicar,
+        )
+        lec = json.dumps({
+            'version': 2,
+            'nodo': 'A842E3484AC0',
+            'tipo': 'multiparametro',
+            'firmware': '2.0.0',
+            'calibracion': 'mp-sin-calibrar',
+            'mediciones': {'temperatura': {'valor': 24.5, 'unidad': '°C', 'calidad': 'sin_calibrar'}},
+        }).encode()
+        procesar_mensaje(
+            'microalgas/lab-pc/A842E3484AC0/lectura', lec,
+            config=_cfg(self.ruta), almacen=self.almacen, estado=self.estado,
+            publicar_acuse=self._publicar,
+        )
+        eq = self.almacen.equipo('lab-pc', 'A842E3484AC0')
+        self.assertEqual(eq['tipo'], 'multiparametro')
+        self.assertEqual(eq['calibracion'], 'mp-sin-calibrar')
