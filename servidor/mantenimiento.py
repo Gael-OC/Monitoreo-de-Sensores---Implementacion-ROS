@@ -2,6 +2,7 @@
 
 Uso:
   python -m servidor.mantenimiento respaldar
+  python -m servidor.mantenimiento respaldar --diario
   python -m servidor.mantenimiento verificar
   python -m servidor.mantenimiento reiniciar-pruebas --confirmar
 """
@@ -11,7 +12,11 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
+import shutil
 import sqlite3
+
+from pymongo.errors import PyMongoError
 
 from .almacen import AlmacenSQLite
 from .configuracion import Configuracion, RAIZ_PROYECTO, cargar_configuracion
@@ -26,9 +31,17 @@ def _sha256(ruta: Path) -> str:
     return h.hexdigest()
 
 
-def respaldar(config: Configuracion, carpeta_base: Path | None = None) -> Path:
+NOMBRE_RESPALDO = re.compile(r'respaldo-\d{8}T\d{6}Z')
+
+
+def respaldar(
+    config: Configuracion,
+    carpeta_base: Path | None = None,
+    *,
+    tolerar_sin_atlas: bool = False,
+) -> Path:
     marca = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    destino = (carpeta_base or (RAIZ_PROYECTO / 'respaldos')) / f'respaldo-{marca}'
+    destino = (carpeta_base or Path(config.ruta_respaldos)) / f'respaldo-{marca}'
     destino.mkdir(parents=True, exist_ok=True)
     manifiesto = {}
 
@@ -50,13 +63,20 @@ def respaldar(config: Configuracion, carpeta_base: Path | None = None) -> Path:
         atlas = SincronizadorAtlas(config)
         try:
             for col in ('equipos', 'ultima_lectura', 'horas', 'horas_sin_fecha'):
-                docs = atlas.leer(col, propagar_error=True)
+                docs = atlas.exportar(col)
                 archivo = destino / f'atlas_{col}.json'
                 archivo.write_text(
                     json.dumps(docs, ensure_ascii=False, default=str, indent=2),
                     encoding='utf-8',
                 )
                 manifiesto[archivo.name] = _sha256(archivo)
+        except PyMongoError as error:
+            if not tolerar_sin_atlas:
+                raise
+            for archivo in destino.glob('atlas_*.json'):
+                archivo.unlink()
+                manifiesto.pop(archivo.name, None)
+            print(f'AVISO: Atlas no disponible ({type(error).__name__}); se respaldó solo SQLite.')
         finally:
             atlas.cerrar()
 
@@ -65,6 +85,38 @@ def respaldar(config: Configuracion, carpeta_base: Path | None = None) -> Path:
         encoding='utf-8',
     )
     print(f'Respaldo creado y verificado en: {destino}')
+    return destino
+
+
+def podar_respaldos(carpeta: Path, conservar: int) -> list[Path]:
+    """Deja los `conservar` respaldos completos más nuevos de la carpeta diaria."""
+    propios = sorted(
+        d for d in carpeta.iterdir()
+        if d.is_dir() and not d.is_symlink() and NOMBRE_RESPALDO.fullmatch(d.name)
+    )
+    completos = [d for d in propios if (d / 'SHA256SUMS.json').is_file()]
+    if not completos:
+        return []
+    mantener = set(completos[-conservar:])
+    borrados = [d for d in propios if d not in mantener and d.name < completos[-1].name]
+    for d in borrados:
+        shutil.rmtree(d)
+    return borrados
+
+
+def respaldo_diario(config: Configuracion) -> Path:
+    """Respaldo sin supervisión: funciona sin Internet y limpia los antiguos.
+
+    Usa la subcarpeta `diarios`, así los respaldos hechos a mano nunca se borran.
+    """
+    # Sin base local no se respalda nada útil: fallar antes de podar los anteriores.
+    if config.modo_servidor == 'gateway' and not Path(config.ruta_sqlite).is_file():
+        raise SystemExit(f'No existe SQLite en: {config.ruta_sqlite}; no se hizo respaldo.')
+    carpeta = Path(config.ruta_respaldos) / 'diarios'
+    destino = respaldar(config, carpeta_base=carpeta, tolerar_sin_atlas=True)
+    borrados = podar_respaldos(carpeta, config.respaldos_a_conservar)
+    if borrados:
+        print(f'Respaldos antiguos borrados: {len(borrados)}')
     return destino
 
 
@@ -126,7 +178,8 @@ def reiniciar_pruebas(
 def main() -> None:
     parser = argparse.ArgumentParser(description='Mantenimiento del sistema Microalgas v2')
     sub = parser.add_subparsers(dest='comando', required=True)
-    sub.add_parser('respaldar', help='Respalda SQLite y colecciones v2 de Atlas con SHA-256')
+    p_resp = sub.add_parser('respaldar', help='Respalda SQLite y colecciones v2 de Atlas con SHA-256')
+    p_resp.add_argument('--diario', action='store_true', help='Modo automático: tolera falta de Internet y poda')
     sub.add_parser('verificar', help='Revisa integridad y conteos de SQLite local')
     p_reset = sub.add_parser('reiniciar-pruebas', help='Respalda y borra datos de prueba')
     p_reset.add_argument('--confirmar', action='store_true', help='Confirmación explícita')
@@ -135,7 +188,7 @@ def main() -> None:
     args = parser.parse_args()
     cfg = cargar_configuracion()
     if args.comando == 'respaldar':
-        respaldar(cfg)
+        respaldo_diario(cfg) if args.diario else respaldar(cfg)
     elif args.comando == 'verificar':
         raise SystemExit(verificar(cfg))
     elif args.comando == 'reiniciar-pruebas':

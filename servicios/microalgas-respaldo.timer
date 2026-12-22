@@ -1,0 +1,11 @@
+[Unit]
+Description=Microalgas v2 - Respaldo diario
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15min
+# Si el equipo estaba apagado a esa hora, respalda al encender.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

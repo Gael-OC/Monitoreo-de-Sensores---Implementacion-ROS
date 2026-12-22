@@ -4,7 +4,7 @@ Se usa en modo 'gateway' (PC del laboratorio o Raspberry Pi) y en modo 'central'
 (panel global que lee únicamente MongoDB Atlas).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -44,6 +44,11 @@ class Configuracion:
     host_web: str
     puerto_web: int
     zona_horaria: str
+    ruta_respaldos: str = str(RAIZ_PROYECTO / 'respaldos')
+    respaldos_a_conservar: int = 14
+    telegram_token: str = field(default='', repr=False)
+    telegram_chat_id: str = ''
+    avisos_minutos_sin_reporte: int = 10
 
     def permite_nodo(self, nodo_id: str) -> bool:
         """Indica si este gateway acepta mensajes de un nodo dado."""
@@ -73,6 +78,10 @@ def cargar_configuracion(cargar_archivo: bool = True) -> Configuracion:
     if ruta_sqlite and not os.path.isabs(ruta_sqlite):
         ruta_sqlite = str(RAIZ_PROYECTO / ruta_sqlite)
 
+    ruta_respaldos = os.getenv('RUTA_RESPALDOS', '').strip() or 'respaldos'
+    if not os.path.isabs(ruta_respaldos):
+        ruta_respaldos = str(RAIZ_PROYECTO / ruta_respaldos)
+
     return Configuracion(
         id_gateway=os.getenv('ID_GATEWAY', 'lab-pc').strip() or 'lab-pc',
         modo_servidor=modo,
@@ -94,4 +103,9 @@ def cargar_configuracion(cargar_archivo: bool = True) -> Configuracion:
         host_web=os.getenv('HOST_WEB', '127.0.0.1').strip(),
         puerto_web=_entero('PUERTO_WEB', 8000, minimo=1),
         zona_horaria=os.getenv('ZONA_HORARIA', 'America/Santiago').strip() or 'America/Santiago',
+        ruta_respaldos=ruta_respaldos,
+        respaldos_a_conservar=_entero('RESPALDOS_A_CONSERVAR', 14, minimo=1),
+        telegram_token=os.getenv('TELEGRAM_BOT_TOKEN', '').strip(),
+        telegram_chat_id=os.getenv('TELEGRAM_CHAT_ID', '').strip(),
+        avisos_minutos_sin_reporte=_entero('AVISOS_MINUTOS_SIN_REPORTE', 10, minimo=3),
     )

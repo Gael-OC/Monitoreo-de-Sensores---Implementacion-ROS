@@ -17,6 +17,7 @@ import threading
 import time
 from zoneinfo import ZoneInfo
 
+import pymongo
 from pymongo import MongoClient, ReplaceOne
 from pymongo.errors import BulkWriteError, CollectionInvalid, DuplicateKeyError, PyMongoError
 
@@ -25,6 +26,7 @@ from .configuracion import Configuracion
 from .modelo import a_iso, ahora_utc, parsear_iso
 
 logger = logging.getLogger(__name__)
+SEGUNDOS_EXPORTAR = 300
 
 
 DECIMALES_ATLAS = {
@@ -311,6 +313,18 @@ class SincronizadorAtlas:
                 logger.warning('Atlas no disponible (%s); usando copia local', type(error).__name__)
                 self._proximo_aviso_lectura = time.monotonic() + 300
             return []
+
+    def exportar(self, tipo: str) -> list[dict]:
+        """Colección completa para respaldos, sin los topes de las consultas del panel."""
+        self.conectar()
+        if self.bd is None:
+            return []
+        if self.cliente is not None:
+            # Falla rápido sin Internet; el plazo largo es solo para descargar.
+            self.cliente.admin.command('ping')
+        with pymongo.timeout(SEGUNDOS_EXPORTAR):
+            filas = list(self.coleccion(tipo).find({}))
+        return [normalizar_hora_ts(f) for f in filas] if tipo == 'horas' else filas
 
     def _actualizar_lugar(self, almacen: AlmacenSQLite) -> None:
         ahora = ahora_utc()

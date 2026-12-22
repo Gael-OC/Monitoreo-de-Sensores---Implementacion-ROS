@@ -70,7 +70,9 @@ PUERTO_WEB="$(awk -F= '/^PUERTO_WEB=/{print $2}' "$RAIZ/config/local.env" | tr -
 HOST_WEB="${HOST_WEB:-127.0.0.1}"
 PUERTO_WEB="${PUERTO_WEB:-8000}"
 
-for tpl in microalgas-recolector.service microalgas-panel.service; do
+for tpl in microalgas-recolector.service microalgas-panel.service \
+           microalgas-respaldo.service microalgas-respaldo.timer \
+           microalgas-avisos.service microalgas-avisos.timer; do
   sed \
     -e "s|__USUARIO__|${USUARIO}|g" \
     -e "s|__RUTA_APP__|${RAIZ}|g" \
@@ -95,5 +97,6 @@ EOF
 chmod 644 /etc/systemd/system/mosquitto.service.d/esperar-red.conf
 systemctl daemon-reload
 systemctl enable mosquitto.service microalgas-recolector.service microalgas-panel.service
+systemctl enable --now microalgas-respaldo.timer microalgas-avisos.timer
 echo "Instalación lista. Revisa config/local.env y luego ejecuta:"
 echo "  sudo systemctl restart mosquitto microalgas-recolector microalgas-panel"

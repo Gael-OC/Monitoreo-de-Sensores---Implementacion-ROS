@@ -178,6 +178,47 @@ curl -s http://127.0.0.1:8000/salud | python3 -m json.tool
 
 Debe mostrar `"mqtt_conectado": true` y `"atlas_disponible": true`. En MongoDB Atlas aparecerá automáticamente la entrada en `lugares` con el `ID_GATEWAY` de esta Raspberry Pi. *(Si Atlas falla por IP pública nueva, agrega la IP pública actual de la Pi en la lista de acceso de Atlas.)*
 
+## Respaldos automáticos
+
+El instalador deja un respaldo diario a las 03:30 (si la Pi estaba apagada, se hace al encender). Copia SQLite y, si hay Internet, las colecciones de Atlas. Sin Internet guarda igual SQLite.
+
+```bash
+systemctl list-timers microalgas-respaldo.timer      # próxima ejecución
+sudo systemctl start microalgas-respaldo.service     # respaldar ahora
+journalctl -u microalgas-respaldo -n 20 --no-pager   # resultado del último
+```
+
+Quedan en `respaldos/diarios/` los últimos 14. Los hechos a mano con `./scripts/respaldar.sh` no se borran. En `config/local.env`:
+
+```env
+RUTA_RESPALDOS=/media/<usuario>/<pendrive>/microalgas   # otro disco: sobrevive si falla la microSD
+RESPALDOS_A_CONSERVAR=14
+```
+
+Para restaurar la base local:
+
+```bash
+sudo systemctl stop microalgas-recolector microalgas-panel
+rm -f datos/microalgas.sqlite3-wal datos/microalgas.sqlite3-shm
+cp respaldos/diarios/respaldo-<fecha>/microalgas.sqlite3 datos/microalgas.sqlite3
+sudo systemctl start microalgas-recolector microalgas-panel
+```
+
+## Avisos por Telegram (opcional)
+
+El servidor avisa cuando un nodo lleva 10 minutos sin reportar (y cuando vuelve), si el recolector se cae, si queda poco disco o si el respaldo diario se atrasa. Solo necesita Internet de salida.
+
+1. En Telegram, habla con **@BotFather**, envía `/newbot` y guarda el token.
+2. Escríbele `/start` a tu bot (o agrégalo a un grupo y escribe `/start` ahí).
+3. Agrega `TELEGRAM_BOT_TOKEN=...` en `config/local.env`.
+4. Obtén el número del chat, agrégalo como `TELEGRAM_CHAT_ID=...` y prueba:
+   ```bash
+   .venv/bin/python -m servidor.avisos chats
+   .venv/bin/python -m servidor.avisos probar
+   ```
+
+El instalador revisa cada minuto (`microalgas-avisos.timer`). Si el servidor se apaga o se queda sin Internet no puede avisar en ese momento. Usa el bot en **un solo servidor por token**: al migrar de `lab-pc` a la Pi, detén los avisos en el antiguo.
+
 ## 9. Migración rápida si reemplaza a `lab-pc`
 
 Desde un equipo con acceso SSH a ambos (o copiando desde `lab-pc` hacia la Pi):
@@ -190,7 +231,7 @@ Desde un equipo con acceso SSH a ambos (o copiando desde `lab-pc` hacia la Pi):
 2. Copiar de forma privada (permisos `0600`, nunca por Git):
    - `config/local.env` → `~/microalgas/config/local.env` (ajustar `PUERTO_WEB=8000` si usaba `8002`).
    - `/etc/mosquitto/usuarios_microalgas.pwd` → la misma ruta en la Pi (luego `sudo chown mosquitto:mosquitto`).
-   - `respaldos/respaldo-<fecha>/microalgas.sqlite3` → `~/microalgas/datos/microalgas.sqlite3`, con los servicios de la Pi detenidos.
+   - `respaldos/respaldo-<fecha>/microalgas.sqlite3` → `~/microalgas/datos/microalgas.sqlite3`, con los servicios de la Pi detenidos y borrando antes los archivos `-wal` y `-shm` que haya ahí.
 3. En `config/local.env` conservar `ID_GATEWAY=lab-pc` para continuar el mismo historial.
 4. Los ESP32 que usan Tailscale apuntan a la IP `100.x` de `lab-pc`: hay que grabarlos de nuevo con la IP de la Pi.
 5. No dejar `lab-pc` y la Pi recolectando a la vez con el mismo nombre de hotspot.

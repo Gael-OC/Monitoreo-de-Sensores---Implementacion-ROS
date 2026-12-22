@@ -100,7 +100,7 @@ sequenceDiagram
 | [`servidor/`](servidor/) | Backend Python (MQTT, SQLite, Atlas Time Series, FastAPI) y panel web |
 | [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh` y `grabar_esp32.sh` |
 | [`servicios/`](servicios/) | Unidades `systemd` para `microalgas-recolector` y `microalgas-panel` |
-| [`pruebas/`](pruebas/) | Pruebas unitarias e integración sin hardware ni Internet (`25/25 OK`) |
+| [`pruebas/`](pruebas/) | Pruebas unitarias e integración sin hardware ni Internet (`40/40 OK`) |
 | [`docs/`](docs/) | Todas las guías técnicas y el plan maestro vivo |
 
 ## Documentación

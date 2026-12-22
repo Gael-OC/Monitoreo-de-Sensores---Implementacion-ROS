@@ -1,0 +1,10 @@
+[Unit]
+Description=Microalgas v2 - Revisión de avisos cada minuto
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

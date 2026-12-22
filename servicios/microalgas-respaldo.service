@@ -1,0 +1,12 @@
+[Unit]
+Description=Microalgas v2 - Respaldo de SQLite y Atlas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USUARIO__
+WorkingDirectory=__RUTA_APP__
+UMask=0077
+ExecStart=__RUTA_APP__/.venv/bin/python -m servidor.mantenimiento respaldar --diario
+Environment=PYTHONUNBUFFERED=1
