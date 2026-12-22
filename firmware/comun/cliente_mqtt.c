@@ -147,6 +147,15 @@ bool cliente_mqtt_iniciar(
 
 bool cliente_mqtt_conectado(void) { return s_conectado; }
 
+bool cliente_mqtt_cambiar_uri(const char *uri)
+{
+    if (!s_cliente || !uri) return false;
+    esp_mqtt_client_stop(s_cliente); // falla sin consecuencias si no estaba en marcha
+    s_conectado = false;
+    bool ok = esp_mqtt_client_set_uri(s_cliente, uri) == ESP_OK;
+    return esp_mqtt_client_start(s_cliente) == ESP_OK && ok;
+}
+
 void cliente_mqtt_publicar_lectura(const char *json)
 {
     if (s_cliente && s_conectado && json) {

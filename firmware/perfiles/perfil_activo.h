@@ -14,6 +14,18 @@
 #include "../credenciales_ejemplo.h"
 #endif
 
+// Valores por defecto si credenciales_local.h no define Tailscale.
+#ifndef CRED_TS_SERVIDOR_IP
+#define CRED_TS_SERVIDOR_IP ""
+#endif
+#ifndef CRED_TS_AUTH_KEY
+#define CRED_TS_AUTH_KEY ""
+#endif
+#ifndef CRED_TS_NOMBRE
+#define CRED_TS_NOMBRE ""
+#endif
+#define URI_MQTT_TAILSCALE "mqtt://" CRED_TS_SERVIDOR_IP ":1883"
+
 #ifndef PERFIL_ID
 #define PERFIL_ID 1
 #endif
@@ -26,6 +38,10 @@
 #include "esp32_s3_analogico.h"
 #else
 #error "PERFIL_ID desconocido"
+#endif
+
+#ifndef USAR_TAILSCALE
+#define USAR_TAILSCALE 0
 #endif
 
 #endif

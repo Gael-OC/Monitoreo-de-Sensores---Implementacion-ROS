@@ -1,3 +1,10 @@
+# MicroLink (Tailscale) solo existe en la compilación para ESP32-S3.
+idf_build_get_property(objetivo IDF_TARGET)
+set(dependencias_objetivo "")
+if(objetivo STREQUAL "esp32s3")
+    set(dependencias_objetivo camm2325__microlink)
+endif()
+
 idf_component_register(
     SRCS
         "reloj.c"
@@ -5,6 +12,8 @@ idf_component_register(
         "mensaje_json.c"
         "red_wifi.c"
         "cliente_mqtt.c"
+        "selector_broker.c"
+        "red_tailscale.c"
     INCLUDE_DIRS
         "."
         "../perfiles"
@@ -16,4 +25,5 @@ idf_component_register(
         nvs_flash
         mqtt
         json
+        ${dependencias_objetivo}
 )

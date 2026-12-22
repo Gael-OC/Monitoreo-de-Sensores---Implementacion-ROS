@@ -70,7 +70,13 @@ echo "Respaldo guardado en: $RESPALDO"
 echo "==> 3/5 Compilando $PERFIL ($TARGET)…"
 cd "$DIR_FW"
 SDKCFG="$DIR_BUILD/sdkconfig"
-if [[ ! -d "$DIR_BUILD" ]]; then
+# Si cambiaron los valores por defecto, el sdkconfig guardado queda obsoleto.
+for DEFECTOS in "$DIR_FW/sdkconfig.defaults" "$DIR_FW/sdkconfig.defaults.$TARGET"; do
+  if [[ -f "$SDKCFG" && "$DEFECTOS" -nt "$SDKCFG" ]]; then
+    rm -f "$SDKCFG"
+  fi
+done
+if [[ ! -f "$SDKCFG" ]]; then
   mkdir -p "$DIR_BUILD"
   idf.py -B "$DIR_BUILD" -DSDKCONFIG="$SDKCFG" -DPERFIL="$PERFIL" set-target "$TARGET"
 fi
@@ -88,9 +94,16 @@ if grep -qE "CAMBIAR_|nodo_cambiar" "$STRINGS_TMP"; then
 fi
 rm -f "$STRINGS_TMP"
 
+# En el S3 se respeta la configuración de flash que ya trae su bootloader.
+if [[ "$TARGET" == "esp32s3" ]]; then
+  FLASH_MODO=keep; FLASH_TAM=keep; FLASH_FREC=keep
+else
+  FLASH_MODO=dio; FLASH_TAM=4MB; FLASH_FREC=40m
+fi
+
 echo "==> 4/5 Grabando tabla de particiones y aplicación (sin tocar NVS ni phy_init)…"
 python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
-  write_flash --flash_mode dio --flash_size 4MB --flash_freq 40m \
+  write_flash --flash_mode "$FLASH_MODO" --flash_size "$FLASH_TAM" --flash_freq "$FLASH_FREC" \
   0x8000 "$DIR_BUILD/partition_table/partition-table.bin" \
   0x10000 "$DIR_BUILD/microalgas_v2.bin"
 

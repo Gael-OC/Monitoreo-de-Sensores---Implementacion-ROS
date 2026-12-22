@@ -24,6 +24,16 @@ flowchart LR
 
 Para el mapa de pines, seguridad eléctrica y revisión pendiente de Tótem 1, ver [`docs/HARDWARE_Y_CABLEADO.md`](../docs/HARDWARE_Y_CABLEADO.md).
 
+## Red local y Tailscale (solo ESP32-S3)
+
+```mermaid
+flowchart LR
+    ESP["ESP32-S3"] -->|"1º: misma red que el servidor"| B["Mosquitto"]
+    ESP -.->|"si no responde en 20 s"| TS["Tailscale"] -.-> B
+```
+
+La regla está en `comun/selector_broker.c` (con pruebas en `pruebas/probar_selector_broker.py`) y el túnel en `comun/red_tailscale.c`, que usa el componente `camm2325/microlink` (se descarga al compilar). Se activa con `USAR_TAILSCALE` en el perfil y `CRED_TS_SERVIDOR_IP` en las credenciales. El S3 usa `sdkconfig.defaults.esp32s3` y `partitions_microalgas_s3.csv`.
+
 ## Cómo compilar y grabar en 3 pasos
 
 1. Copiar credenciales privadas (no se suben a Git):

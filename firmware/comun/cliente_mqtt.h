@@ -22,6 +22,8 @@ bool cliente_mqtt_iniciar(
 );
 
 bool cliente_mqtt_conectado(void);
+/** Reconecta contra otra dirección del mismo broker (mismas credenciales). */
+bool cliente_mqtt_cambiar_uri(const char *uri);
 void cliente_mqtt_publicar_lectura(const char *json);
 void cliente_mqtt_publicar_hora(const char *json);
 void cliente_mqtt_publicar_estado(const char *json);

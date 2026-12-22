@@ -9,10 +9,14 @@
 
 #define PERFIL_NOMBRE               "esp32_s3_analogico"
 #define PERFIL_TIPO_NODO            "analogico"
-#define PERFIL_VERSION_FW           "2.0.0"
+#define PERFIL_VERSION_FW           "2.1.0"
 #define PERFIL_ID_CALIBRACION       "s3-sin-calibrar"
 #define PERFIL_CONTEXTO_DEFECTO     "prueba_en_seco"
 #define PERFIL_ESTADO_SONDA_DEFECTO "sin_definir"
+
+// Respaldo por Tailscale si el broker de la red local no responde.
+// Se activa de verdad solo si credenciales_local.h define CRED_TS_SERVIDOR_IP.
+#define USAR_TAILSCALE              1
 
 // Sensor activo (elegir exactamente uno)
 #define USAR_MULTIPARAM_RS485       0

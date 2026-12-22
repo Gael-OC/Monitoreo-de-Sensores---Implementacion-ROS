@@ -19,6 +19,8 @@ config/mosquitto/*.acl.local
 **/*.p12
 **/*.pfx
 **/credenciales_wifi.h
+**/credenciales_local.h
+**/tailscale_key.h
 **/wifi_config.h
 **/.wifi-sdkconfig.defaults
 **/.claves
@@ -42,6 +44,9 @@ venv/
 firmware/**/build/
 firmware/**/sdkconfig
 firmware/**/sdkconfig.old
+firmware/**/managed_components/
+firmware/dependencies.lock
+firmware/build_*/
 build/
 sdkconfig
 sdkconfig.old

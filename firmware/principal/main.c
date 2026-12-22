@@ -5,6 +5,7 @@
  * Flujo simple en dos tareas independientes:
  *   1. tarea_muestreo: lee el sensor cada INTERVALO_MUESTREO_MS y guarda en cola flash.
  *   2. tarea_red: mantiene Wi-Fi y MQTT, envía lecturas y vacía la cola cuando hay acuse.
+ *      En ESP32-S3 alterna entre el broker de la red local y el de Tailscale.
  */
 #include <inttypes.h>
 #include <stdio.h>
@@ -20,8 +21,10 @@
 #include "freertos/task.h"
 #include "mensaje_json.h"
 #include "perfil_activo.h"
+#include "red_tailscale.h"
 #include "red_wifi.h"
 #include "reloj.h"
+#include "selector_broker.h"
 #include "sensor.h"
 
 static const char *TAG = "PRINCIPAL";
@@ -79,16 +82,38 @@ static void tarea_red(void *arg)
     int64_t proximo_envio_hora_ms = 0;
     char json_buf[1024];
     char fecha_iso[32];
+    selector_broker_t selector;
+    selector_broker_iniciar(&selector);
+#if USAR_TAILSCALE
+    char nombre_ts[48];
+    if (CRED_TS_NOMBRE[0]) {
+        snprintf(nombre_ts, sizeof(nombre_ts), "%s", CRED_TS_NOMBRE);
+    } else {
+        snprintf(nombre_ts, sizeof(nombre_ts), "microalgas-%s", s_mac_hex);
+    }
+#endif
 
     while (true) {
         red_wifi_mantener();
-        if (red_wifi_conectada() && !mqtt_iniciado) {
-            mqtt_iniciado = cliente_mqtt_iniciar(
-                CRED_MQTT_URI, CRED_MQTT_USUARIO, CRED_MQTT_CLAVE,
-                CRED_PUNTO_GATEWAY, s_mac_hex,
-                PERFIL_VERSION_FW, PERFIL_ID_CALIBRACION,
-                manejar_orden
-            );
+        if (!red_wifi_conectada()) {
+            selector_broker_pausar(&selector);
+        } else {
+#if USAR_TAILSCALE
+            red_tailscale_mantener(CRED_TS_SERVIDOR_IP, CRED_TS_AUTH_KEY, nombre_ts);
+#endif
+            if (!mqtt_iniciado) {
+                mqtt_iniciado = cliente_mqtt_iniciar(
+                    CRED_MQTT_URI, CRED_MQTT_USUARIO, CRED_MQTT_CLAVE,
+                    CRED_PUNTO_GATEWAY, s_mac_hex,
+                    PERFIL_VERSION_FW, PERFIL_ID_CALIBRACION,
+                    manejar_orden
+                );
+            } else if (selector_broker_evaluar(&selector, esp_timer_get_time() / 1000,
+                                               cliente_mqtt_conectado(), red_tailscale_listo())) {
+                bool por_tailscale = (selector.ruta == BROKER_TAILSCALE);
+                ESP_LOGW(TAG, "Sin broker; probando por %s", por_tailscale ? "Tailscale" : "red local");
+                cliente_mqtt_cambiar_uri(por_tailscale ? URI_MQTT_TAILSCALE : CRED_MQTT_URI);
+            }
         }
 
         if (cliente_mqtt_conectado()) {

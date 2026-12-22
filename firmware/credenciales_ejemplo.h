@@ -17,6 +17,15 @@
 #define CRED_MQTT_USUARIO   "nodo_cambiar"
 #define CRED_MQTT_CLAVE     "CAMBIAR_CLAVE_MQTT"
 
+// Solo ESP32-S3: camino alternativo por Tailscale cuando no está en la misma red.
+// IP 100.x.y.z del servidor (`tailscale ip -4`). Vacía = solo red local.
+#define CRED_TS_SERVIDOR_IP ""
+// Clave creada en la consola de Tailscale. Vacía = autorizar con el enlace
+// que el ESP32 muestra por el puerto serie la primera vez.
+#define CRED_TS_AUTH_KEY    ""
+// Nombre del equipo en Tailscale. Vacío = microalgas-<MAC>.
+#define CRED_TS_NOMBRE      ""
+
 // Identificador corto de la ubicación (debe coincidir con ID_GATEWAY del servidor).
 #define CRED_PUNTO_GATEWAY  "lab-pc"
 

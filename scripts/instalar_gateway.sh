@@ -50,6 +50,20 @@ if [[ ! -f "$CONF_MOSQ" ]]; then
   echo "    Creado $CONF_MOSQ (crea usuarios con mosquitto_passwd si aún no existen)."
 fi
 
+# Permite que Mosquitto escuche en IPs que aún no existen (hotspot o Tailscale
+# levantándose). Sin esto, el broker completo falla si falta una de ellas.
+echo 'net.ipv4.ip_nonlocal_bind=1' > /etc/sysctl.d/90-microalgas.conf
+sysctl -q -p /etc/sysctl.d/90-microalgas.conf
+
+IP_TAILSCALE="$(tailscale ip -4 2>/dev/null | head -n 1 || true)"
+if [[ -z "$IP_TAILSCALE" ]]; then
+  echo "    Sin Tailscale activo: los ESP32 solo podrán entrar por la red local."
+  echo "    Después de 'sudo tailscale up', vuelve a ejecutar este instalador."
+elif ! grep -qxF "listener 1883 ${IP_TAILSCALE}" "$CONF_MOSQ"; then
+  echo "listener 1883 ${IP_TAILSCALE}" >> "$CONF_MOSQ"
+  echo "    Mosquitto también escuchará en Tailscale (${IP_TAILSCALE})."
+fi
+
 echo "==> [4/4] Instalando servicios systemd v2…"
 HOST_WEB="$(awk -F= '/^HOST_WEB=/{print $2}' "$RAIZ/config/local.env" | tr -d '[:space:]')"
 PUERTO_WEB="$(awk -F= '/^PUERTO_WEB=/{print $2}' "$RAIZ/config/local.env" | tr -d '[:space:]')"

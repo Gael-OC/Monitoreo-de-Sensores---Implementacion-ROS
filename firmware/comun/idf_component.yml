@@ -1,0 +1,6 @@
+# Dependencias externas. MicroLink se descarga solo al compilar para ESP32-S3.
+dependencies:
+  camm2325/microlink:
+    version: "==2.3.0"
+    rules:
+      - if: "target == esp32s3"
