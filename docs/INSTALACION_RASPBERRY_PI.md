@@ -1,42 +1,95 @@
-# Instalación en Raspberry Pi (nueva ubicación portátil)
+# Instalación en Raspberry Pi (nodo central o nueva ubicación)
 
-Guía paso a paso para levantar un punto nuevo con **Raspberry Pi + monitor portátil + teclado** en menos de 30 minutos. Cada Raspberry Pi administra sus propios ESP32 y sincroniza hacia la misma base MongoDB Atlas.
+Guía paso a paso para dejar una **Raspberry Pi 400 / 500 (o Pi 4 / 5)** corriendo 24/7 con **Raspberry Pi Connect** (pantalla, mouse/teclado y terminal desde el navegador de tu Mac), **Tailscale** (acceso privado y soporte para ESP32-S3 remotos) y **Microalgas v2** (Mosquitto, recolector SQLite/Atlas y dashboard).
 
 ```mermaid
 flowchart TD
-    A["1. Raspberry Pi con OS 64-bit e Internet"] --> B["2. Clonar repo monitoreo-microalgas"]
-    B --> C["3. Ejecutar sudo ./scripts/instalar_gateway.sh"]
-    C --> D["4. Configurar config/local.env (ID_GATEWAY único)"]
-    D --> E["5. Crear usuarios MQTT (recolector + cada ESP32)"]
-    E --> F["6. Activar Wi-Fi AP 2,4 GHz (802.11b/g) y firewall UFW"]
+    A["1. Grabar Raspberry Pi OS 64-bit con SSH"] --> B["2. Activar Raspberry Pi Connect + Tailscale"]
+    B --> C["3. Clonar repo monitoreo-microalgas"]
+    C --> D["4. Ejecutar sudo ./scripts/instalar_gateway.sh"]
+    D --> E["5. Configurar local.env y usuarios MQTT"]
+    E --> F["6. Activar Wi-Fi AP 2,4 GHz (10.42.0.1) y UFW"]
     F --> G["7. Reiniciar servicios y verificar /salud"]
-    G --> H["8. Grabar ESP32 del sitio y abrir panel en pantalla"]
+    G --> H["8. Dejar dashboard en tele (kiosko) y controlar desde tu Mac"]
 ```
 
-## 1. Requisitos
-- Raspberry Pi 4 o 5 (o PC Ubuntu 24.04) con sistema de **64 bits** y microSD de **32 GB o más**.
-- Conexión a Internet (Ethernet o Wi-Fi) para sincronizar con Atlas.
-- Punto de acceso local de **2,4 GHz** en modo compatible **`802.11b/g`** (la red interna de los ESP32). Si se usa dongle USB Realtek `rtw88_8821au`, aplicar:
-  ```bash
-  echo "options rtw88_core disable_lps_deep=y" | sudo tee /etc/modprobe.d/rtw88.conf
-  ```
+## Cómo encaja todo
 
-## 2. Clonar e instalar
+La Raspberry Pi es el servidor y el broker (Mosquitto). No se necesita VPS ni un broker en la nube. Tailscale no es un broker: es la red privada por la que un nodo lejano llega al Mosquitto de la Pi.
+
+| Nodo | Cómo llega al broker |
+| --- | --- |
+| Conectado al hotspot de la Pi (clásico o S3) | Directo a `10.42.0.1`, funciona sin Internet |
+| ESP32-S3 en otro edificio | Por Tailscale a la IP `100.x.y.z` de la Pi |
+| ESP32 clásico en otro edificio | No soportado (Tailscale necesita PSRAM) |
+
+El panel corre en la Pi y lee su SQLite (lecturas por minuto, en vivo) y además MongoDB Atlas (otros lugares). Atlas guarda una copia en la nube con horas cerradas y la última lectura; no hace falta que el panel dependa solo de Atlas. Para verlo desde otro edificio se entra por Tailscale (paso 3).
+
+## 1. Requisitos y preparación de la microSD
+- Raspberry Pi **400 / 500 / 4 / 5** con **fuente oficial USB-C** (5 V / 3 A en Pi 4/400; 5 V / 5 A en Pi 5/500).
+- microSD de **32 GB o más** (idealmente *High Endurance*) o SSD USB para cuidar la tarjeta ante las escrituras por minuto de SQLite.
+- Conexión a Internet:
+  - **Ideal: cable Ethernet** al router (así el Wi-Fi integrado queda libre para crear la red `10.42.0.1` de los ESP32 sin adaptadores extra).
+  - **Sin cable Ethernet:** el Wi-Fi integrado se conecta a Internet y se agrega un **adaptador Wi-Fi USB** para crear el hotspot `10.42.0.1`. Si usa chip Realtek `rtw88_8821au`, aplicar:
+    ```bash
+    echo "options rtw88_core disable_lps_deep=y" | sudo tee /etc/modprobe.d/rtw88.conf
+    ```
+- En **Raspberry Pi Imager**, elegir **Raspberry Pi OS (64-bit) with Desktop** (necesario si se conectará a una tele y para compartir pantalla con Raspberry Pi Connect) y dejar preconfigurado:
+  - Nombre de equipo (ej. `microalgas-pi`), usuario y contraseña.
+  - **SSH habilitado** (autenticación por contraseña o llave pública).
+  - Red Wi-Fi del lugar (solo si no se usará Ethernet).
+
+## 2. Activar Raspberry Pi Connect (pantalla, mouse y teclado desde tu Mac)
+
+Conéctate por SSH (`ssh <usuario>@<ip-o-nombre-pi>`) o desde la propia Pi y ejecuta:
+
+```bash
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y rpi-connect
+loginctl enable-linger "$USER"
+rpi-connect on
+rpi-connect signin
+```
+
+- `rpi-connect signin` mostrará un enlace para vincular la Pi a tu **Raspberry Pi ID** (ábrelo en tu Mac).
+- Desde entonces puedes entrar a **https://connect.raspberrypi.com** desde cualquier navegador para ver la pantalla de la tele, mover el mouse, escribir o abrir una terminal remota, **incluso si la Pi está en otra red o tras CGNAT**.
+- `loginctl enable-linger` mantiene el servicio activo en segundo plano tras reiniciar la Pi aunque nadie haya iniciado sesión localmente.
+- Para verificar el estado: `rpi-connect status`.
+
+*(Nota: si en una ubicación no usarás escritorio ni pantalla, se puede usar `rpi-connect-lite` solo para terminal remota.)*
+
+## 3. Instalar Tailscale (necesario para nodos en otros edificios)
+
+Permite SSH directo desde tu Mac, dashboard HTTPS privado y recibir **ESP32-S3 remotos con MicroLink** sin abrir puertos en el router:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+tailscale ip -4   # Anota esta IP 100.x.y.z
+```
+
+Para exponer el dashboard por HTTPS dentro de tu red privada de Tailscale:
+
+```bash
+sudo tailscale serve --bg 8000
+```
+
+## 4. Clonar e instalar Microalgas v2
 
 ```bash
 git clone https://github.com/Gael-OC/monitoreo-microalgas.git ~/microalgas
 cd ~/microalgas
-sudo ./scripts/instalar_gateway.sh pi 10.42.0.1
+sudo ./scripts/instalar_gateway.sh "$USER" 10.42.0.1
 ```
 
-*(Reemplaza `pi` por tu usuario y `10.42.0.1` por la IP de la interfaz Wi-Fi donde escuchará Mosquitto para los ESP32.)*
+*(Reemplaza `10.42.0.1` si usarás otra IP en la red local de los sensores.)*
 
-## 3. Configurar `config/local.env`
+## 5. Configurar `config/local.env`
 
 Edita `~/microalgas/config/local.env` (permisos `0600`, nunca se sube a Git):
 
 ```env
-ID_GATEWAY=invernadero-1      # Único por ubicación, sin espacios
+ID_GATEWAY=lab-pc             # Único por ubicación, sin espacios (ej. invernadero-1)
 MODO_SERVIDOR=gateway
 MQTT_HOST=127.0.0.1
 MQTT_PUERTO=1883
@@ -50,19 +103,72 @@ PUERTO_WEB=8000
 ZONA_HORARIA=America/Santiago
 ```
 
-## 4. Crear usuarios MQTT y ajustar firewall
+*(Si la Pi reemplaza a `lab-pc`, ver la sección «Migración desde `lab-pc`» abajo para copiar `local.env`, usuarios MQTT y SQLite sin recrear nada.)*
+
+## 6. Crear usuarios MQTT, listener Tailscale y firewall
 
 ```bash
 sudo mosquitto_passwd -c /etc/mosquitto/usuarios_microalgas.pwd recolector
 sudo mosquitto_passwd    /etc/mosquitto/usuarios_microalgas.pwd nodo_sitio1_a
 sudo chown mosquitto:mosquitto /etc/mosquitto/usuarios_microalgas.pwd
 sudo chmod 600 /etc/mosquitto/usuarios_microalgas.pwd
+```
 
-# Permitir MQTT solo desde la subred privada de los ESP32
+Si Tailscale ya estaba activo (paso 3), el instalador agregó solo el `listener 1883 <IP_TAILSCALE>` en `/etc/mosquitto/conf.d/microalgas.conf`. Si lo activaste después, vuelve a ejecutar el instalador. También deja `net.ipv4.ip_nonlocal_bind=1`, para que Mosquitto arranque aunque el hotspot o Tailscale aún no estén listos.
+
+Y ajusta el firewall UFW (si lo tienes activo):
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow in on tailscale0
 sudo ufw allow in on <interfaz_ap> from 10.42.0.0/24 to any port 1883 proto tcp comment "Microalgas MQTT local"
 ```
 
-## 5. Arrancar y verificar
+## 7. Crear la red Wi-Fi propia para los ESP32 (`10.42.0.1`)
+
+Si los ESP32 no pueden usar el Wi-Fi del router, crea un punto de acceso de **2,4 GHz** (`band bg`, canal fijo y WPA2) en la interfaz dedicada (`wlan0` si la Pi usa Ethernet, o la interfaz del dongle USB si la Pi usa su Wi-Fi para Internet):
+
+```bash
+IFACE_AP=wlan0   # Cambiar por el nombre real (ej. wlx...) si usas dongle USB
+SSID_AP="microalgas-ap"
+CLAVE_AP="<clave_wpa2_larga>"
+
+sudo nmcli con add type wifi ifname "$IFACE_AP" con-name microalgas-ap autoconnect yes ssid "$SSID_AP"
+sudo nmcli con modify microalgas-ap \
+  802-11-wireless.mode ap \
+  802-11-wireless.band bg \
+  802-11-wireless.channel 6 \
+  wifi-sec.key-mgmt wpa-psk \
+  wifi-sec.psk "$CLAVE_AP" \
+  ipv4.method shared \
+  ipv4.addresses 10.42.0.1/24
+sudo nmcli con up microalgas-ap
+```
+
+- Con `ipv4.method shared`, NetworkManager entrega IPs `10.42.0.x` por DHCP y da salida a Internet por NAT (así también funcionan los ESP32-S3 con Tailscale dentro de esta red).
+- El Wi-Fi integrado de Pi 4/5/400/500 rinde bien con ~8–15 ESP32 cercanos. Para 20+ nodos o muros gruesos conviene un router/AP externo o un dongle con antena externa.
+
+Si reemplazas a `lab-pc`, usa **el mismo nombre de red y la misma clave** que su hotspot: los ESP32 clásicos se reconectan sin volver a grabarlos.
+
+## ESP32-S3 en otro edificio (Tailscale)
+
+El S3 prueba primero el broker de la red local y, si no responde en 20 s, pasa a Tailscale; si tampoco conecta en 40 s, vuelve a alternar. Mientras tanto sigue midiendo y guardando en su flash.
+
+1. En la consola de Tailscale, crea una *auth key* (idealmente con una etiqueta como `tag:sensor`).
+2. En `firmware/credenciales_local.h` (no se sube a Git):
+   ```c
+   #define CRED_WIFI_SSID      "<wifi del edificio donde quedará>"
+   #define CRED_WIFI_CLAVE     "<clave>"
+   #define CRED_MQTT_URI       "mqtt://10.42.0.1:1883"   // camino local
+   #define CRED_TS_SERVIDOR_IP "100.x.y.z"               // IP Tailscale de la Pi
+   #define CRED_TS_AUTH_KEY    "tskey-auth-..."
+   ```
+3. Grabar con `./scripts/grabar_esp32.sh esp32_s3_analogico <puerto> <MAC>`.
+4. En la consola de Tailscale: **desactivar la expiración de clave** de la Pi y de cada ESP32 (si vence, el nodo queda fuera), y limitar con reglas de acceso que `tag:sensor` solo llegue al puerto 1883 de la Pi. La flash no está cifrada: quien tenga la placa puede extraer las claves.
+
+Límites actuales: un solo Wi-Fi por nodo, con clave WPA2 (no sirve eduroam ni redes con página de inicio de sesión).
+
+## 8. Arrancar y verificar
 
 ```bash
 sudo systemctl restart mosquitto microalgas-recolector microalgas-panel
@@ -70,17 +176,44 @@ systemctl is-active mosquitto microalgas-recolector microalgas-panel
 curl -s http://127.0.0.1:8000/salud | python3 -m json.tool
 ```
 
-Debe mostrar `"mqtt_conectado": true` y `"atlas_disponible": true`. En MongoDB Atlas aparecerá automáticamente la nueva entrada en la colección `lugares` con el `ID_GATEWAY` de esta Raspberry Pi.
+Debe mostrar `"mqtt_conectado": true` y `"atlas_disponible": true`. En MongoDB Atlas aparecerá automáticamente la entrada en `lugares` con el `ID_GATEWAY` de esta Raspberry Pi. *(Si Atlas falla por IP pública nueva, agrega la IP pública actual de la Pi en la lista de acceso de Atlas.)*
 
-## 6. Monitor portátil (modo kiosko opcional)
+## 9. Migración rápida si reemplaza a `lab-pc`
 
-Para abrir el panel a pantalla completa al encender la Raspberry Pi con escritorio gráfico:
+Desde un equipo con acceso SSH a ambos (o copiando desde `lab-pc` hacia la Pi):
+
+1. En `lab-pc`, detener el recolector y crear un respaldo verificado (copiar el `.sqlite3` a mano puede perder lo que aún está en el archivo `-wal`):
+   ```bash
+   sudo systemctl stop microalgas-recolector
+   ./scripts/respaldar.sh
+   ```
+2. Copiar de forma privada (permisos `0600`, nunca por Git):
+   - `config/local.env` → `~/microalgas/config/local.env` (ajustar `PUERTO_WEB=8000` si usaba `8002`).
+   - `/etc/mosquitto/usuarios_microalgas.pwd` → la misma ruta en la Pi (luego `sudo chown mosquitto:mosquitto`).
+   - `respaldos/respaldo-<fecha>/microalgas.sqlite3` → `~/microalgas/datos/microalgas.sqlite3`, con los servicios de la Pi detenidos.
+3. En `config/local.env` conservar `ID_GATEWAY=lab-pc` para continuar el mismo historial.
+4. Los ESP32 que usan Tailscale apuntan a la IP `100.x` de `lab-pc`: hay que grabarlos de nuevo con la IP de la Pi.
+5. No dejar `lab-pc` y la Pi recolectando a la vez con el mismo nombre de hotspot.
+
+## 10. Monitor o tele en modo kiosko (autoarranque)
+
+En Raspberry Pi OS con escritorio (`labwc` / Wayland), para abrir el panel a pantalla completa al encender la Pi:
 
 ```bash
-chromium-browser --kiosk --incognito http://127.0.0.1:8000/pared
+mkdir -p ~/.config/labwc
+cat >> ~/.config/labwc/autostart <<'EOF'
+chromium --kiosk --incognito --noerrdialogs --disable-infobars http://127.0.0.1:8000/pared &
+EOF
 ```
 
-## 7. Panel global (modo central)
+*(En versiones anteriores el binario puede llamarse `chromium-browser`.)*
+Para probarlo manualmente desde la sesión gráfica:
+
+```bash
+chromium --kiosk --incognito http://127.0.0.1:8000/pared
+```
+
+## 11. Panel global (modo central)
 
 El mismo `servidor/servidor.py` sirve para ver **todos los lugares juntos** desde cualquier parte del mundo usando solo MongoDB Atlas (sin SQLite ni Mosquitto):
 
@@ -100,7 +233,7 @@ En modo central:
 - El historial consulta la colección Time Series `horas` (no existen minutos ni órdenes directas de hardware).
 - Si se expone fuera de Tailscale, colocar un proxy HTTPS con autenticación por delante.
 
-## 8. Actualizaciones futuras
+## 12. Actualizaciones futuras
 
 ```bash
 cd ~/microalgas
