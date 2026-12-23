@@ -234,7 +234,7 @@ Desde un equipo con acceso SSH a ambos (o copiando desde `lab-pc` hacia la Pi):
    - `respaldos/respaldo-<fecha>/microalgas.sqlite3` → `~/microalgas/datos/microalgas.sqlite3`, con los servicios de la Pi detenidos y borrando antes los archivos `-wal` y `-shm` que haya ahí.
 3. En `config/local.env` conservar `ID_GATEWAY=lab-pc` para continuar el mismo historial.
 4. Los ESP32 que usan Tailscale apuntan a la IP `100.x` de `lab-pc`: hay que grabarlos de nuevo con la IP de la Pi.
-5. No dejar `lab-pc` y la Pi recolectando a la vez con el mismo nombre de hotspot.
+5. No dejar `lab-pc` y la Pi recolectando a la vez con el mismo nombre de hotspot. En `lab-pc`, `usb-hotspot.service` lo vuelve a levantar al arrancar; se evita con `sudo systemctl disable usb-hotspot.service`.
 
 ## 10. Monitor o tele en modo kiosko (autoarranque)
 
@@ -242,16 +242,17 @@ En Raspberry Pi OS con escritorio (`labwc` / Wayland), para abrir el panel a pan
 
 ```bash
 mkdir -p ~/.config/labwc
-cat >> ~/.config/labwc/autostart <<'EOF'
-chromium --kiosk --incognito --noerrdialogs --disable-infobars http://127.0.0.1:8000/pared &
-EOF
+echo '$HOME/microalgas/scripts/modo_kiosko.sh >/dev/null 2>&1 &' >> ~/.config/labwc/autostart
 ```
 
-*(En versiones anteriores el binario puede llamarse `chromium-browser`.)*
-Para probarlo manualmente desde la sesión gráfica:
+*(Ajusta la ruta si clonaste el proyecto en otra carpeta; en `microalgas-pi` es `~/microalgas-v2`.)*
+
+[`scripts/modo_kiosko.sh`](../scripts/modo_kiosko.sh) espera a que el panel responda, abre el modo pared y lo vuelve a abrir si el navegador se cierra. Necesita Chromium (`sudo apt install -y chromium`).
+
+Para volver al escritorio:
 
 ```bash
-chromium --kiosk --incognito http://127.0.0.1:8000/pared
+pkill -f modo_kiosko.sh; pkill chromium
 ```
 
 ## 11. Panel global (modo central)

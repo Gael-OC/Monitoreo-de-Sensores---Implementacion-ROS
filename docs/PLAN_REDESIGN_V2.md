@@ -6,8 +6,18 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-21` (MongoDB Atlas limpio sin prefijos `v1`/`v2`, colección nativa **Time Series `horas`** + `lugares`, servicios v1 deshabilitados con respaldo completo, y panel principal en `https://lab-pc.tail44b08c.ts.net`).
-- **Estado del laboratorio (`lab-pc`, `100.123.194.120`):**
+- **Última actualización:** `2026-12-23`. **La Raspberry Pi 400 `microalgas-pi` reemplazó a `lab-pc`.** Accesos, cuidados y estado de los nodos: [`AGENTS.md`](../AGENTS.md).
+- **Próximo paso:**
+  1. Calibrar desde el panel la temperatura de Tótem 02 Lab y el Multiparámetro.
+  2. Revisar la sonda de temperatura de Tótem 1 (`3137 mV`) y después calibrarlo.
+  3. Pasar cada nodo calibrado a «En cultivo» y decidir qué hacer con los datos de prueba (`7.2` y `7.3`).
+  4. Reiniciar la Pi y comprobar que la tele abra sola el modo pared.
+  5. Pendiente de hardware: `CC7B5CF1E3CC` (`4.6`) y los **ADS1115** (`4.7`).
+
+### Estado anterior en `lab-pc` (histórico, 2026-12-21)
+
+- **Resumen:** (MongoDB Atlas limpio sin prefijos `v1`/`v2`, colección nativa **Time Series `horas`** + `lugares`, servicios v1 deshabilitados con respaldo completo, y panel principal en `https://lab-pc.tail44b08c.ts.net`).
+- **Estado que tenía `lab-pc`:**
   - Wi-Fi estable con `disable_lps_deep=y`: **0 errores `rtw88`** desde `2026-12-21 14:36:00 -03`. `usb-hotspot.service` corregido sin reinicio doble.
   - **Servicios activos:** `mosquitto`, `microalgas-recolector`, `microalgas-panel` (`:8002`).
   - **Servicios antiguos deshabilitados y respaldados:** `smart-agent`, `monitoring-collector` y `monitoring-web` (`disabled`/`inactive`), puerto `8888/udp` cerrado en UFW. Respaldo total en `~/microalgas-backups/retiro-final-v1-20261221T220955Z/` (SQLite v1 59 MB, SQLite v2, `.env`, unidades systemd y las 8 colecciones antiguas de Atlas, `SHA256SUMS` verificado).
@@ -19,13 +29,14 @@
     - `horas` (**Time Series nativa**, `granularity: "hours"`, `bucketMaxSpanSeconds: 2592000`, `timeField: timestamp` `Date` UTC, `metaField: meta`): **4 docs** cerrados (`Multiparámetro` `17:00`/`18:00`, `Tótem 02 Lab` `18:00`, `Tótem 1` `18:00`).
     - `horas_sin_fecha` (**4 docs** del piloto).
   - **Nodos ESP32:** `A842E3484AC0`, `08D1F9261810` y `14C19F28A928` (`ADC_SATURADO` en `3137 mV`) activos por MQTT; `240AC460C8E0` retirado; `CC7B5CF1E3CC` pendiente de conectar por USB.
-- **Fase activa:** **En espera de hardware / intervención física** (`CC7B5CF1E3CC` por USB, revisión eléctrica de Tótem 1, conversores **ADS1115**, Raspberry Pi).
-- **Próximo paso exacto cuando llegue hardware:**
+- **Fase de ese momento:** **En espera de hardware / intervención física** (`CC7B5CF1E3CC` por USB, revisión eléctrica de Tótem 1, conversores **ADS1115**, Raspberry Pi).
+- **Pasos previstos entonces:**
   1. Cuando se pueda conectar `CC7B5CF1E3CC` por USB → respaldar y migrar a MQTT (tarea `4.6`).
   2. Revisar eléctricamente los `3137 mV` de Tótem 1 (`14C19F28A928`).
   3. Al llegar los **ADS1115** → validar `adc_externo.c` (tarea `4.7`). Al llegar la **Raspberry Pi** → Fase 5.
-- **Cómo debe trabajar el próximo agente/sesión:**
-  1. Leer solo esta sección, la **Fase activa** y la última entrada de la **§ Bitácora de ejecución**.
+### Cómo debe trabajar el próximo agente o sesión
+
+  1. Leer [`AGENTS.md`](../AGENTS.md), esta sección y la última entrada de la **§ Bitácora de ejecución**.
   2. Ejecutar **un paso o un bloque chico por vez**, probarlo, marcar `[x]` aquí y actualizar **Punto de reanudación actual**.
   3. Añadir una entrada breve al final en **§ Bitácora de ejecución** (fecha, qué se hizo, archivos tocados, pruebas corridas, hash/commit y siguiente paso).
   4. **Nunca** imprimir, copiar ni subir a git contraseñas, `.env` ni binarios de flash con credenciales.
@@ -257,9 +268,9 @@ Monitoreo-Microalgas/
 ### Fase 5 — Raspberry Pi portátil (monitor + teclado) y acceso global al dashboard
 > **Criterio de término:** una Raspberry Pi recién instalada muestra sus nodos en vivo en el monitor portátil, los sube a MongoDB Atlas y el dashboard central muestra todos los puntos a la vez con filtro por usuario/estanque.
 
-- [ ] `5.1` Probar `scripts/instalar_gateway.sh` en una Raspberry Pi real (Ubuntu 24.04 64-bit o RPi OS 64-bit) con `ID_GATEWAY` propio.
-- [ ] `5.2` Crear y probar `scripts/modo_kiosko.sh` (autostart del navegador en `http://127.0.0.1:8000` o `/pared` en el monitor portátil).
-- [ ] `5.3` Verificar compatibilidad Wi-Fi `802.11b/g` entre los ESP32 y el AP de la Raspberry Pi (o dongle USB).
+- [x] `5.1` Servidor v2 funcionando en una Raspberry Pi 400 (RPi OS 64-bit). Conserva `ID_GATEWAY=lab-pc` porque reemplaza a ese equipo.
+- [~] `5.2` `scripts/modo_kiosko.sh` muestra `/pared` en la tele. *(Falta comprobar el arranque solo tras un reinicio.)*
+- [x] `5.3` Los tres ESP32 conectados al Wi-Fi propio de la Raspberry Pi (`wlan0`).
 - [ ] `5.4` Documentar y probar el despliegue del **modo central** de `servidor.py` (con control de acceso si sale fuera de Tailscale) leyendo solo MongoDB Atlas (`equipos`, `ultima_lectura`, `horas`), verificando selección de subconjuntos de hasta 20+ nodos o todos.
 - [ ] `5.5` Validar en terreno `docs/INSTALACION_RASPBERRY_PI.md` (guía ya redactada; falta cronometrarla en una Raspberry Pi real en <30 minutos).
 
@@ -380,3 +391,10 @@ Si abres un chat nuevo, basta con pegar algo como:
   1. `mosquitto.service` solo tenía `After=network.target` y `Restart=on-failure` (con `ip_nonlocal_bind=0`), por lo que en un reinicio habría fallado al bindear `10.42.0.1:1883` antes de `usb-hotspot.service`. Se creó `/etc/systemd/system/mosquitto.service.d/esperar-hotspot.conf` (`After=network-online.target usb-hotspot.service`, `StartLimitIntervalSec=0`, `Restart=always`, `RestartSec=5`) y se agregó el mismo drop-in en `scripts/instalar_gateway.sh` para futuras Raspberry Pi.
   2. El perfil `Hotspot` (`e5fc02e1-bc89-4d4d-b3fe-0701eefcac6e`) tenía `802-11-wireless.band: --` (auto en dongle dual-band 2,4/5 GHz). Se fijó `802-11-wireless.band bg` para garantizar siempre 2,4 GHz.
 - **Verificado:** `red_wifi.c` reintenta cada 15 s indefinidamente sin `esp_restart()`, `cliente_mqtt.c` reconecta cada 5 s y `recolector.py` reconecta indefinidamente. Los 3 ESP siguen en línea (`62/62` lecturas, `0` fallos, `0` errores `rtw88` desde `14:36 -03`). Pendiente prueba física de reinicio completo del PC cuando haya ventana.
+
+### 2026-12-23 — La Raspberry Pi 400 reemplaza a `lab-pc`
+- **Servidor:** Mosquitto, recolector, panel, avisos y respaldo diario en `microalgas-pi`; Wi-Fi de los nodos en `wlan0` e Internet por cable. Panel en `https://microalgas-pi.tail44b08c.ts.net`.
+- **Firmware 2.2.0 en los tres ESP32:** calibración desde el panel guardada en cada placa y actualización por Wi-Fi. Tótem 02 Lab quedó con el pH calibrado.
+- **Tele:** modo pared a pantalla completa con `scripts/modo_kiosko.sh`.
+- **`lab-pc`:** fuera de servicio; se conserva para compilar firmware y por sus respaldos.
+- **Siguiente paso:** ver «Punto de reanudación actual».

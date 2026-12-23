@@ -10,31 +10,36 @@ flowchart TD
     P1 -- No --> F1["Revisar: systemctl status microalgas-panel"]
     P1 -- Sí --> P2{"¿GET /salud muestra mqtt_conectado=true?"}
     P2 -- No --> F2["Revisar mosquitto y microalgas-recolector"]
-    P2 -- Sí --> P3{"¿El kernel registra errores rtw88?"}
-    P3 -- Sí --> F3["Verificar disable_lps_deep=Y y estado del Hotspot"]
-    P3 -- No --> P4{"¿El ESP32 responde en consola o tiene IP?"}
+    P2 -- Sí --> P3{"¿Está activa la conexión microalgas-nodos?"}
+    P3 -- No --> F3["Levantar microalgas-nodos en la Pi y revisar que lab-pc no emita el mismo Wi-Fi"]
+    P3 -- Sí --> P4{"¿El ESP32 responde en consola o tiene IP?"}
     P4 -- No --> F4["Revisar energía, cable USB, SSID/clave o credenciales MQTT"]
     P4 -- Sí --> P5{"¿Atlas dice atlas_disponible=true?"}
     P5 -- No --> F5["Revisar Internet/DNS; SQLite retiene todo localmente"]
     P5 -- Sí --> F6["Abrir el nodo en el panel, Datos del equipo: señal wifi, horas por enviar y error del sensor"]
 ```
 
-## 2. Comandos útiles en `lab-pc`
+## 2. Comandos útiles en la Raspberry Pi
+
+El servidor es `microalgas-pi` desde el 2026-12-23: `ssh microalgas-pi@100.79.75.73` (ver [`AGENTS.md`](../AGENTS.md)).
 
 ```bash
 # Estado de servicios
 systemctl status mosquitto microalgas-recolector microalgas-panel
 
 # Salud en vivo (MQTT, SQLite, disco, pendientes Atlas)
-curl -s http://127.0.0.1:8002/salud | python3 -m json.tool
+curl -s http://127.0.0.1:8000/salud | python3 -m json.tool
 
 # Logs recientes
 journalctl -u microalgas-recolector -n 30 --no-pager
 journalctl -u microalgas-panel -n 30 --no-pager
 
-# Verificar errores del dongle Wi-Fi TP-Link (rtw88_8821au)
-cat /sys/module/rtw88_core/parameters/disable_lps_deep
-journalctl -k --since "today" | grep -i rtw88 | wc -l
+# Wi-Fi de los nodos: conexión activa y equipos conectados
+nmcli connection show --active
+ip neigh show dev wlan0
+
+# Tele: volver al escritorio
+pkill -f modo_kiosko.sh; pkill chromium
 
 # Estado del enlace Tailscale
 tailscale serve status
@@ -43,9 +48,9 @@ tailscale serve status
 cd ~/microalgas-v2 && ./scripts/respaldar.sh
 ```
 
-## 3. Respaldos y reversión en `lab-pc`
+## 3. Respaldos y reversión
 
-Todos los respaldos privados (`0700`/`0600`) viven en `~/microalgas-backups/`:
+La Pi respalda su base de datos todos los días (`microalgas-respaldo.timer`). Los respaldos anteriores al cambio y las memorias flash originales quedaron en `lab-pc`, con permisos privados (`0700`/`0600`), en `~/microalgas-backups/`:
 
 | Qué respalda | Carpeta en `lab-pc` |
 | --- | --- |

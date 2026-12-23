@@ -24,13 +24,15 @@ flowchart LR
 > - **CWT-MS8-S (RS485):** alimentar con **5–12 V DC** (0,9 W). **NO conectar a 24 V.** Unir GND entre fuente, módulo RS485 y ESP32.
 > - **Entradas analógicas (ESP32 o ADS1115 a 3,3 V):** **no toleran 5 V directos.** Verificar siempre con multímetro antes de conectar.
 
-## Inventario real del laboratorio (`lab-pc`)
+## Inventario real del laboratorio
+
+Los nodos envían a la Raspberry Pi `microalgas-pi`. Las rutas USB son las de `lab-pc`, desde donde se grabaron.
 
 | Alias | MAC | Placa / perfil | Ruta USB (`by-path`) | Estado | Respaldo privado en `lab-pc` |
 | --- | --- | --- | --- | --- | --- |
-| **Multiparámetro** | `A8:42:E3:48:4A:C0` | ESP32-D0WD-V3 · 4 MB · `esp32_clasico_multiparam` | `pci-0000:00:14.0-usb-0:3:1.0-port0` | **Activo MQTT** (`fw 2.0.0`) | `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/` |
-| **Tótem 02 Lab** | `08:D1:F9:26:18:10` | ESP32-D0WD-V3 · 4 MB · `esp32_clasico_analogico` | `pci-0000:00:14.0-usb-0:14:1.0-port0` | **Activo MQTT** (`fw 2.0.0`) | `~/microalgas-backups/v2-08D1F9261810-20261221T204857Z/` *(leer/grabar a `115200` baud; sector `0x47000` hace timeout a `460800`)* |
-| **Tótem 1** | `14:C1:9F:28:A9:28` | ESP32-S3 · 16 MB flash / 8 MB PSRAM · `esp32_s3_analogico` | `pci-0000:00:14.0-usb-0:9:1.0` | **Activo MQTT** (`ADC_SATURADO` en `3137 mV`) | `~/microalgas-backups/v2-14C19F28A928-20261221T210525Z/` *(bootloader `0x0` `16MB/80MHz/DIO`)* |
+| **Multiparámetro** | `A8:42:E3:48:4A:C0` | ESP32-D0WD-V3 · 4 MB · `esp32_clasico_multiparam` | `pci-0000:00:14.0-usb-0:3:1.0-port0` | **Activo MQTT** (`fw 2.2.0`) | `~/microalgas-backups/edge-A842E3484AC0-20261221T154245Z/` |
+| **Tótem 02 Lab** | `08:D1:F9:26:18:10` | ESP32-D0WD-V3 · 4 MB · `esp32_clasico_analogico` | `pci-0000:00:14.0-usb-0:14:1.0-port0` | **Activo MQTT** (`fw 2.2.0`) | `~/microalgas-backups/v2-08D1F9261810-20261221T204857Z/` *(leer/grabar a `115200` baud; sector `0x47000` hace timeout a `460800`)* |
+| **Tótem 1** | `14:C1:9F:28:A9:28` | ESP32-S3 · 16 MB flash / 8 MB PSRAM · `esp32_s3_analogico` | `pci-0000:00:14.0-usb-0:9:1.0` | **Activo MQTT** (`fw 2.2.0`; temperatura `ADC_SATURADO` en `3137 mV`) | `~/microalgas-backups/v2-14C19F28A928-20261221T210525Z/` *(bootloader `0x0` `16MB/80MHz/DIO`)* |
 | Analógico 3 | `CC:7B:5C:F1:E3:CC` | Por identificar físicamente | Sin USB enumerado | Pendiente conectar por USB | Pendiente |
 | Histórico | `24:0A:C4:60:C8:E0` | Retirado | — | Eliminado de producción | `~/microalgas-backups/retiro-240AC460C8E0-20261221T215716Z/` |
 

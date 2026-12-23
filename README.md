@@ -2,7 +2,8 @@
 
 Plataforma modular para monitorear estanques de microalgas con nodos **ESP32** (clásico y ESP32-S3), sensores analógicos (temperatura y pH, con soporte para **ADS1115 I2C**) y sensores multiparámetro (**CWT-MS8-S por RS485/Modbus**).
 
-- **Dashboard en producción (`lab-pc`, vía Tailscale):** `https://lab-pc.tail44b08c.ts.net`
+- **Dashboard en producción (Raspberry Pi `microalgas-pi`, vía Tailscale):** `https://microalgas-pi.tail44b08c.ts.net`
+- **Cómo conectarse y qué cuidar (personas y agentes):** [`AGENTS.md`](AGENTS.md)
 - **Hoja de ruta y avances:** [`docs/PLAN_REDESIGN_V2.md`](docs/PLAN_REDESIGN_V2.md)
 - **Respaldo del código antiguo con ROS 2:** rama y etiqueta git **`legado-ros`**
 
@@ -98,7 +99,7 @@ sequenceDiagram
 | [`config/`](config/) | Plantillas `ejemplo.env`, `estanques.ejemplo.json` y `mosquitto/microalgas.conf` |
 | [`firmware/`](firmware/) | Código ESP-IDF (C) para ESP32 v1 y S3, drivers, cola de 14 días y perfiles ([`firmware/README.md`](firmware/README.md)) |
 | [`servidor/`](servidor/) | Backend Python (MQTT, SQLite, Atlas Time Series, FastAPI) y panel web |
-| [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh` y `grabar_esp32.sh` |
+| [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh`, `grabar_esp32.sh` y `modo_kiosko.sh` |
 | [`servicios/`](servicios/) | Unidades `systemd` para `microalgas-recolector` y `microalgas-panel` |
 | [`pruebas/`](pruebas/) | Pruebas unitarias e integración sin hardware ni Internet (`58/58 OK`) |
 | [`docs/`](docs/) | Todas las guías técnicas y el plan maestro vivo |
