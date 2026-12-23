@@ -71,7 +71,7 @@ flowchart TD
 | `js/comparar.js` | **Comparar** (`/?vista=comparar`): de 1 a todos los nodos, un panel de color por nodo. |
 | `historial.html` + `js/historial.js` | **Historial:** hasta 4 nodos en gráficos SVG con banda mín–máx, tabla horaria o por minuto (últimos 7 días en gateway) y descarga CSV. |
 | `pared.html` + `js/pared.js` | **Modo pared:** recorre solo General, cada edificio y las últimas 24 horas. |
-| `js/datos.js` | Estado de cada nodo, agrupación por edificio, promedios por hora y trazado de las curvas. |
+| `js/datos.js` | Estado de cada nodo, agrupación por edificio, promedios por hora y trazado de las curvas. En todas, la línea es el promedio de cada hora y la franja va del mínimo al máximo medidos en ella. Las mediciones `sospechosa` se muestran con aviso y no entran en los promedios. |
 | `js/dibujos.js` | Dibujos ASCII animados. Baja el ritmo solo si el equipo es lento y se detiene con la pestaña oculta. |
 | `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, textos y paso automático al modo pared. |
 | `js/buscador.js` | Buscador rápido del Historial (`Ctrl K` / `⌘K` o `/`) con vista previa de tendencia de 24 h. |

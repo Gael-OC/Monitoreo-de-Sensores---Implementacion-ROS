@@ -33,26 +33,26 @@ function general({ lista, eds }) {
     titulo: bien === lista.length ? (lista.length === 1 ? 'El nodo está bien' : 'Los ' + lista.length + ' nodos están bien') : bien + ' de ' + lista.length + (lista.length === 1 ? ' nodo' : ' nodos') + (bien === 1 ? ' está bien' : ' están bien'),
     cuerpo: lista.length <= POCOS
       ? h('div.p-pocos', { 'data-cuantos': lista.length }, lista.map(q => h('div.p-fila', { 'data-estado': q.e }, arteDe(q, 'p-arte-fila', 11), h('div.p-fila-datos', null, h('div', null, h('b', null, q.nombre), h('span', null, q.corto)), h('div.p-fila-numeros', null, h('span', null, num(vivo(q, 'ph')), h('small', null, 'pH')), h('span', null, num(vivo(q, 'temp')), h('small', null, '°C')))))))
-      : h('div.p-bloques', { estilo: { '--escala': Math.min(1.15, 4 / renglones).toFixed(3) } }, eds.map(b => { const v = D.conSenal(b.nodos); return h('div.p-bloque', null, h('div.p-edificio', null, h('b', null, b.nombre), h('span', null, 'pH ' + num(D.prom(v.map(q => q.ph)))), h('span', null, num(D.prom(v.map(q => q.temp))) + ' °C')), h('div.p-nodos', null, b.nodos.map(q => nodoPared(q, 'p-arte-mini', 10)))); })),
+      : h('div.p-bloques', { estilo: { '--escala': Math.min(1.15, 4 / renglones).toFixed(3) } }, eds.map(b => { const v = D.conSenal(b.nodos); return h('div.p-bloque', null, h('div.p-edificio', null, h('b', null, b.nombre), h('span', null, 'pH ' + num(D.media(v, 'ph'))), h('span', null, num(D.media(v, 'temp')) + ' °C')), h('div.p-nodos', null, b.nodos.map(q => nodoPared(q, 'p-arte-mini', 10)))); })),
   };
 }
 
 function edificio(b, { tab }) {
   const v = D.conSenal(b.nodos), malos = b.nodos.filter(q => q.mal), n = b.nodos.length;
-  const relieves = [['pH en 24 horas', 'ph', ''], ['Temperatura', 'temp', ' °C']].map(([nombre, c, u]) => ({ nombre, u, s: Array.from({ length: 24 }, (_, a) => tab.promedio(b.nodos, 23 - a, c)) }));
+  const relieves = [['pH en 24 horas', 'ph', ''], ['Temperatura', 'temp', ' °C']].map(([nombre, c, u]) => ({ nombre, u, m: tab.extremos(b.nodos, c), s: Array.from({ length: 24 }, (_, a) => tab.promedio(b.nodos, 23 - a, c)) }));
   return {
     arte: t => A.ESPECIES[b.especie % A.ESPECIES.length](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre,
     sub: malos.length ? malos.slice(0, 2).map(q => q.nombre + ': ' + D.enMinuscula(q.corto)).join('. ') : n === 1 ? 'Su nodo está bien' : 'Los ' + n + ' nodos están bien',
     cuerpo: h('div.p-escena-edificio', null,
-      h('div.p-numeros', null, h('span', null, num(D.prom(v.map(q => q.ph))), h('small', null, 'pH')), h('span', null, num(D.prom(v.map(q => q.temp))), h('small', null, '°C'))),
-      h('div.p-nodos.p-nodos-grandes', { estilo: { '--por-fila': Math.min(5, Math.max(3, n)) } }, b.nodos.slice(0, 10).map(q => nodoPared(q, n > 5 ? 'p-arte-mini' : 'p-arte-medio', n > 5 ? 10 : 11))),
-      h('div.p-relieves', null, relieves.map(r => { const s = D.ok(r.s); return h('div', null, h('span', null, h('b', null, r.nombre), h('small', null, s.length ? 'de ' + num(Math.min(...s)) + ' a ' + num(Math.max(...s)) + r.u : 'Sin datos')), s.length ? A.arte('p-arte-relieve', t => A.relieve(r.s, t, 60, 9)) : null); }))),
+      h('div.p-numeros', null, h('span', null, num(D.media(v, 'ph')), h('small', null, 'pH')), h('span', null, num(D.media(v, 'temp')), h('small', null, '°C'))),
+      h('div.p-nodos.p-nodos-grandes', { estilo: { '--por-fila': Math.min(5, n) } }, b.nodos.slice(0, 10).map(q => nodoPared(q, n > 5 ? 'p-arte-mini' : n > 3 ? 'p-arte-medio' : 'p-arte-amplio', n > 5 ? 10 : n > 3 ? 11 : 18))),
+      h('div.p-relieves', null, relieves.map(r => { const s = D.ok(r.s); return h('div', null, h('span', null, h('b', null, r.nombre), h('small', null, r.m ? 'de ' + num(r.m[0]) + ' a ' + num(r.m[1]) + r.u : 'Sin datos')), s.length ? A.arte('p-arte-relieve', t => A.relieve(r.s, t, 60, 9)) : null); }))),
   };
 }
 
 function horas({ lista, tab }) {
   const deDia = D.esDeDia(Date.now()), vivos = D.conSenal(lista), eje = tab.de(lista[0]);
-  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.prom(vivos.map(q => q[c])), ...D.curvasDia(tab, lista, lista, c, m) })), aparte = curvas[0].aparte;
+  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.media(vivos, c), ...D.curvasDia(tab, lista, lista, c, m) })), aparte = curvas[0].aparte, sinContar = [...new Set(curvas.flatMap(g => g.dudosos))];
   return {
     cielo: deDia ? 'lima' : 'oceano', arte: t => (deDia ? A.sol : A.luna)(t, 128, 64, 1, !deDia), tamano: 'sol', titulo: 'Las últimas 24 horas',
     cuerpo: h('div.p-horas', null, curvas.map(g => h('div.p-curva', null,
@@ -61,7 +61,7 @@ function horas({ lista, tab }) {
         h('div.p-lienzo', null, g.vacio ? h('p', null, 'Sin datos todavía') : h('svg:svg.curva', { viewBox: '0 0 240 100', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.nombre + ' de todos los nodos en las últimas 24 horas' }, h('svg:path.franja', { d: g.franja }), linea(g.linea, 'linea'), linea(g.suelto, 'suelto')),
           g.aparte.length > 0 && h('span.nombre-suelto', { estilo: { top: g.altoSuelto } }, g.aparte[0].nombre))))),
       h('div.p-pie-horas', null, h('div.eje', null, [23, 18, 12, 6, 0].map(k => h('span', { estilo: k ? { left: (23 - k) / 24 * 100 + '%' } : { right: '0' } }, k ? enPunto(eje[k].t) : 'Ahora'))),
-        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], lista.length > 1 && ['franja', aparte.length ? 'Los demás nodos' : 'Todos los nodos'], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + ', lejos del resto']].filter(Boolean).map(([c, t]) => h('span.' + c, null, h('i'), t))))),
+        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], ['franja', 'Del mínimo al máximo' + (lista.length > 1 && (aparte.length || sinContar.length) ? ' de los demás' : '')], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + ', lejos del resto'], sinContar.length > 0 && ['nota', 'Sin contar ' + (sinContar.length > 2 ? sinContar.length + ' nodos' : sinContar.map(q => q.nombre).join(' y ')) + ', con mediciones dudosas']].filter(Boolean).map(([c, t]) => h('span.' + c, null, c !== 'nota' && h('i'), t))))),
   };
 }
 

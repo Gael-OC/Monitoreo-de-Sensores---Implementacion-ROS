@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | `valida` | Sonda calibrada y dentro de rango eléctrico | Sí |
 | `sin_calibrar` | Señal normal pero sin calibración verificada | Sí (solo en `prueba_en_seco` / visible en panel) |
-| `sospechosa` | Ej. `ADC_SATURADO` (`>= 3100 mV` en Tótem 1) | Sí, marcada para revisión eléctrica |
+| `sospechosa` | Ej. `ADC_SATURADO` (`>= 3100 mV` en Tótem 1) | Sí, marcada para revisión eléctrica. El panel la muestra como «Medición dudosa» y no la cuenta en los promedios |
 | `invalida` | Error de lectura (`MODBUS_SIN_RESPUESTA`, `MODBUS_CRC`, etc.) | **No** (se cuenta en `errores`) |
 
 ## 4. Respaldar y limpiar datos de prueba

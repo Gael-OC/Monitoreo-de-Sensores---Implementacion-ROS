@@ -79,26 +79,51 @@
 .fila-nombre span { font-size: 15px; line-height: 1.35; color: var(--tono); }
 [data-estado=ok] > .fila-nombre span { color: var(--gris); }
 .fila-medida { min-width: 0; display: flex; align-items: center; gap: 14px; }
-.fila-medida > span { flex: none; width: 88px; font-size: 28px; line-height: 1; font-weight: 500; letter-spacing: -.03em; color: var(--tono); white-space: nowrap; }
+.fila-medida > :first-child { flex: none; width: 88px; font-size: 28px; line-height: 1; font-weight: 500; letter-spacing: -.03em; color: var(--tono); white-space: nowrap; }
 .fila-medida[data-medida=temp] > span { color: var(--tinta); }
 .fila-medida small { margin-left: 4px; }
-.curvita { flex: 1 1 60px; min-width: 0; height: 34px; overflow: visible; }
+.dia { flex: 1 1 60px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.curvita { flex: none; display: block; width: 100%; height: 34px; overflow: visible; }
+.curvita .franja { fill: var(--a2); fill-opacity: .26; stroke: none; }
+.extremos { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; min-height: 1.25em; font-size: 14px; line-height: 1.25; color: var(--gris); white-space: nowrap; }
+.extremos b { font-weight: 500; }
 .curvita .linea { fill: none; stroke: var(--a2); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .fila-medida[data-medida=temp] .linea { stroke: #45a56e; }
+.fila-medida[data-medida=temp] .franja { fill: #45a56e; }
 .fila[data-estado=sin] .linea { stroke: var(--a2); }
+.fila[data-estado=sin] .franja { fill: var(--a2); }
 
-/* General con pocos nodos: hay lugar para que cada uno se vea en grande */
-.bloques[data-pocos] { justify-content: space-evenly; gap: 40px; }
-.bloque-pocos { display: flex; flex-direction: column; gap: 20px; }
-.bloque-pocos .edificio { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
-.bloques[data-pocos] .filas { gap: 26px; }
-.bloques[data-pocos] .fila { grid-template-columns: 116px minmax(120px, 200px) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 26px; min-height: 124px; }
-.bloques[data-pocos] .arte-fila { font-size: 10.6px; }
-.bloques[data-pocos] .fila-nombre b { font-size: 23px; }
-.bloques[data-pocos] .fila-nombre span { font-size: 16px; }
-.bloques[data-pocos] .fila-medida { flex-direction: column; align-items: stretch; gap: 16px; }
-.bloques[data-pocos] .fila-medida > span { width: auto; font-size: 44px; }
-.bloques[data-pocos] .curvita { flex: none; width: 100%; height: 40px; }
+/* Con pocos nodos cada renglón se reparte el alto libre, y el dibujo, los números y las curvas crecen con él.
+   --lado es el tamaño del dibujo; --renglones, cuántas líneas de texto tiene. */
+.bloques[data-pocos] { gap: 32px; }
+.bloque-pocos { flex: var(--nodos) 1 auto; display: flex; flex-direction: column; gap: 20px; }
+.bloque-pocos .edificio { flex: none; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.filas[data-pocos] { --lado: 96px; flex: 1 1 auto; justify-content: space-evenly; gap: 26px; }
+.filas[data-pocos] .arte-fila { font-size: calc(var(--lado) / (var(--renglones) * 1.2)); }
+.filas[data-pocos] .fila-nombre b { font-size: 23px; }
+.filas[data-pocos] .fila-nombre span { font-size: 16px; }
+.filas[data-pocos] .fila-medida { flex-direction: column; align-items: stretch; gap: 16px; }
+.filas[data-pocos] .dia { flex: none; }
+.filas[data-pocos] .fila-medida > :first-child { width: auto; font-size: 44px; }
+.filas[data-pocos] .curvita { height: 40px; }
+@container detalle (min-width: 641px) {
+  .filas[data-pocos] .fila { container: fila / size; flex: 1 1 116px; min-height: 116px; max-height: 420px; grid-template-columns: auto minmax(112px, 22cqi) minmax(0, 1fr) minmax(0, 1fr); gap: 6px clamp(20px, 3.2cqi, 32px); }
+  .filas[data-pocos] .arte-fila { --lado: min(94cqh, 26cqw); }
+  .filas[data-pocos] .fila-nombre { gap: 4px; }
+  /* --letras es la palabra más larga entre los nombres: la letra se ajusta para no partirla. */
+  .filas[data-pocos] .fila-nombre b { font-size: clamp(16px, min(11cqh + 4px, 22cqw / (var(--letras) * .58)), 30px); line-height: 1.2; }
+  .filas[data-pocos] .fila-nombre span { font-size: clamp(16px, 7cqh, 19px); }
+  .filas[data-pocos] .fila-medida { gap: clamp(8px, 6.5cqh, 28px); }
+  .filas[data-pocos] .extremos { font-size: clamp(14px, 7cqh, 17px); }
+  .filas[data-pocos] .fila-medida > :first-child { font-size: clamp(38px, 27cqh, 8.4cqw); }
+  .filas[data-pocos] .curvita { height: clamp(32px, 28cqh, 110px); }
+  /* Uno solo: el dibujo y el nombre arriba, sus dos medidas a lo ancho debajo. */
+  .filas[data-pocos="1"] .fila { max-height: 680px; grid-template: minmax(0, 1.15fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); gap: 24px 40px; }
+  .filas[data-pocos="1"] .arte-fila { --lado: min(48cqh, 44cqw); }
+  .filas[data-pocos="1"] .fila-nombre b { font-size: clamp(24px, 6cqh, 38px); }
+  .filas[data-pocos="1"] .fila-medida > :first-child { font-size: clamp(40px, 15cqh, 12cqw); }
+  .filas[data-pocos="1"] .curvita { height: clamp(38px, 16cqh, 110px); }
+}
 
 /* Cerros de las últimas 24 horas */
 .relieves { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 32px; }
@@ -151,10 +176,11 @@
 .cada-edificio.solo { grid-template-columns: minmax(0, 1fr); }
 .cada-edificio > span { color: var(--gris); overflow-wrap: anywhere; }
 .cada-edificio > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px 8px; }
-.cada-edificio.con-nombres > div { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.cada-edificio.con-nombres > div { grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 10px 16px; }
 .cada { min-width: 0; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 8px; white-space: nowrap; border-radius: 10px; }
 .cada b { font-size: 20px; line-height: 24px; letter-spacing: -.02em; color: var(--tono); }
 .cada small { overflow: hidden; text-overflow: ellipsis; }
+.cada .cada-margen { flex: 0 0 100%; font-size: 15px; color: var(--gris); }
 .cada:hover b { text-decoration: underline; text-underline-offset: 4px; }
 
 /* ---------- Nodo: resumen por hora y datos del equipo ---------- */
@@ -198,7 +224,10 @@
 .lado-medidas > span { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .lado-numero { font-size: 50px; line-height: .95; font-weight: 500; letter-spacing: -.04em; white-space: nowrap; }
 .lado-numero small { margin-left: 5px; }
-.lado .curvita { flex: none; width: 100%; min-width: 96px; height: 40px; margin-top: 6px; }
+.lado .dia { flex: none; min-width: 96px; margin-top: 6px; gap: 10px; }
+.lado .curvita { height: 40px; }
+.lado .franja { fill: var(--a3); fill-opacity: .3; }
+.lado .extremos { font-size: 15px; color: var(--suave); }
 .lado .linea { stroke: var(--a3); }
 .lado[data-estado=sin] .lado-medidas { opacity: .55; }
 [data-cuantos="1"] .lado, [data-cuantos="2"] .lado { padding: 16px var(--aire) 20px; }
@@ -206,6 +235,15 @@
 [data-cuantos="1"] .lado-pie, [data-cuantos="2"] .lado-pie { flex-direction: row; align-items: flex-start; }
 [data-cuantos="1"] .lado-medidas, [data-cuantos="2"] .lado-medidas { flex: none; gap: 40px; }
 [data-cuantos="1"] .lado-numero, [data-cuantos="2"] .lado-numero { font-size: clamp(56px, 5.4vw, 78px); }
+/* De a 3 o 4 el título cabe holgado en la primera franja, y las medidas usan todo el ancho de la suya. */
+@media (min-width: 820px) {
+  .comparar[data-cuantos="3"] h1 { font-size: clamp(21px, 2.05vw, 33px); }
+  [data-cuantos="3"] .lado { padding-left: min(var(--aire), 3.2vw); padding-right: min(var(--aire), 3.2vw); }
+  [data-cuantos="3"] .lado-medidas > span, [data-cuantos="4"] .lado-medidas > span { flex: 1 1 0; }
+}
+[data-amplio] .lado-numero { font-size: 64px; }
+[data-amplio][data-cuantos="4"] .lado-numero { font-size: 56px; }
+[data-amplio] .lado .curvita { height: 52px; }
 [data-modo=medio] .lado { padding: 18px 22px 20px; }
 [data-modo=medio] .lado-cuerpo { gap: 16px; }
 [data-modo=medio] .lado-pie { gap: 16px; }
@@ -214,7 +252,16 @@
 [data-modo=medio] .lado-medidas { gap: 20px; }
 [data-modo=medio] .lado-medidas > span { flex: 1 1 0; }
 [data-modo=medio] .lado-numero { font-size: 28px; }
-[data-modo=medio] .curvita { min-width: 0; height: 28px; margin-top: 2px; }
+[data-modo=medio] .lado .dia { min-width: 0; margin-top: 2px; }
+[data-modo=medio] .lado .curvita { height: 28px; }
+[data-modo=medio] .lado .extremos { font-size: 14px; }
+/* En franjas angostas el mínimo y el máximo van en dos líneas: el resto cede un poco de alto. */
+@media (max-width: 1500px) {
+  [data-modo=medio] .lado { padding-top: 14px; padding-bottom: 16px; }
+  [data-modo=medio] .lado-cuerpo { gap: 12px; }
+  [data-modo=medio] .lado .curvita { height: 26px; }
+  [data-cuantos="4"]:not([data-amplio]) .lado .curvita { height: 32px; }
+}
 [data-modo=todos] .lado { padding: 14px 18px 16px; }
 [data-modo=todos] .lado-cuerpo { gap: 10px; }
 [data-modo=todos] .arte-lado { font-size: 7.2px; }
@@ -256,14 +303,16 @@
 /* ---------- Pantallas más chicas ---------- */
 @container detalle (max-width: 700px) {
   .detalle-cabeza:has(.pastilla) { flex-direction: column-reverse; }
-  .fila, .bloques[data-pocos] .fila { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; }
-  .bloques[data-pocos] .arte-fila { font-size: 6.6px; }
-  .fila-nombre { grid-column: 2 / -1; }
-  .fila-medida[data-medida=ph] { grid-column: 1 / 3; }
-  .filas { gap: 26px; }
   .cada-edificio { grid-template-columns: minmax(0, 1fr); }
   .tabla-fila { grid-template-columns: 1.1fr .7fr .8fr .8fr; }
   .tabla-fila span:not(:first-child) small:not(.unidad) { display: none; }
+}
+@container detalle (max-width: 640px) {
+  .fila { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; }
+  .filas[data-pocos] { --lado: 72px; }
+  .fila-nombre { grid-column: 2 / -1; }
+  .fila-medida[data-medida=ph] { grid-column: 1 / 3; }
+  .filas { gap: 26px; }
 }
 @container detalle (max-width: 520px) {
   .bloque { grid-template-columns: minmax(0, 1fr); }
@@ -301,7 +350,7 @@
 @media (max-width: 640px) {
   .al-lado .hora { display: none; }
   .arte-lado { font-size: 7.6px; }
-  .lado .curvita { min-width: 0; }
+  .lado .dia { min-width: 0; }
 }
 @media (min-width: 821px) and (max-height: 760px) {
   .bloques { gap: 12px; }

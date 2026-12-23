@@ -19,15 +19,21 @@
   // Una prueba en seco o una calibración mide cualquier cosa: no se compara con los cultivos.
   const comparable = contexto => contexto !== 'prueba_en_seco' && contexto !== 'calibracion';
 
+  // Una medición «sospechosa» (por ejemplo, un sensor saturado) se muestra con su aviso, pero no entra en los
+  // promedios, salvo que sea lo único que hay.
+  const CORTAS = { ph: 'ph', temperatura: 'temp' };
+  const dudosas = mediciones => Object.keys(CORTAS).filter(k => mediciones?.[k]?.calidad === 'sospechosa' && mediciones[k].valor != null).map(k => CORTAS[k]);
+  const media = (qs, c) => { const con = qs.filter(q => q[c] != null), claros = con.filter(q => !q.dudas.includes(c)); return prom((claros.length ? claros : con).map(q => q[c])); };
+
   // ---------- Nodos ----------
   // Cada nodo queda con: e (ok, tarde, sin, lejos), mal, corto y frase (qué pasa, sin palabras técnicas).
   function leer(devices, pasado) {
     const lista = devices.map(d => {
       const st = M.status(d, pasado), m = d.ultima?.mediciones || {}, valor = k => M.esInvalida(m[k]) ? null : m[k].valor;
       const nombre = d.alias && d.alias !== d.nodo ? d.alias : 'Nodo ' + dos(d.num);
-      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), contexto: d.ultima?.contexto || d.contexto, falla: ['ph', 'temperatura'].filter(k => m[k] && M.esInvalida(m[k])) };
+      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), contexto: d.ultima?.contexto || d.contexto, falla: ['ph', 'temperatura'].filter(k => m[k] && M.esInvalida(m[k])), dudas: dudosas(m), otraMala: Object.keys(m).some(k => !CORTAS[k] && (m[k]?.calidad === 'sospechosa' || m[k]?.calidad === 'invalida')) };
     });
-    const vivos = lista.filter(q => q.st.state === 'ok' || q.st.state === 'late'), comparables = vivos.filter(q => comparable(q.contexto) && q.ph != null);
+    const vivos = lista.filter(q => q.st.state === 'ok' || q.st.state === 'late'), comparables = vivos.filter(q => comparable(q.contexto) && q.ph != null && !q.dudas.includes('ph'));
     const hayGrupo = comparables.length >= MINIMO_PARA_COMPARAR, medio = hayGrupo ? mediana(comparables.map(q => q.ph)) : null;
     for (const q of lista) Object.assign(q, estadoDe(q, hayGrupo && comparables.includes(q) ? medio : null));
     return lista;
@@ -41,9 +47,11 @@
       const que = q.falla.length > 1 ? 'el pH ni la temperatura' : q.falla[0] === 'ph' ? 'el pH' : 'la temperatura';
       return { e: 'tarde', mal: true, energia: 0.45, corto: 'No pudo medir ' + que, frase: 'Conviene revisar la sonda' };
     }
+    if (q.dudas.length) return { e: 'tarde', mal: true, energia: 0.45, corto: 'Medición dudosa', frase: 'Marca ' + q.dudas.map(c => c === 'ph' ? 'pH ' + num(q.ph) : num(q.temp) + ' °C').join(' y ') + '. Conviene revisar la sonda' };
+    if (q.otraMala) return { e: 'tarde', mal: true, energia: 0.45, corto: 'Medición dudosa', frase: 'El pH y la temperatura llegan bien, pero otra medida no es confiable' };
     if (q.st.state === 'late') return { e: 'tarde', mal: true, energia: 0.45, corto: 'Tarda en responder', frase: 'Su última señal fue hace ' + hace };
     if (medio != null && Math.abs(q.ph - medio) > LEJOS_PH) return { e: 'lejos', mal: true, energia: 1, corto: 'pH más ' + (q.ph > medio ? 'alto' : 'bajo') + ' que el resto', frase: 'Está en ' + num(q.ph) + ' y los demás rondan ' + num(medio) };
-    return { e: 'ok', mal: false, energia: 1, corto: 'Bien', frase: M.context(q.contexto) };
+    return { e: 'ok', mal: false, energia: 1, corto: comparable(q.contexto) ? 'Bien' : M.context(q.contexto), frase: M.context(q.contexto) };
   }
 
   const PESO = { ok: 0, tarde: 1, sin: 2, lejos: 3 };
@@ -87,8 +95,8 @@
       if (fila) return { ...fila, t, corre };
       // En el modo central la hora en curso aún no llega: se muestra la última lectura.
       const reciente = corre && q.d.ultima?.recibido_en && Date.parse(q.d.ultima.recibido_en) >= t && (q.ph != null || q.temp != null);
-      if (reciente) return { t, corre, sin: false, ph: q.ph, phMin: q.ph, phMax: q.ph, temp: q.temp, tempMin: q.temp, tempMax: q.temp, lecturas: null, contexto: q.contexto };
-      return { t, corre, sin: true, ph: null, temp: null };
+      if (reciente) return { t, corre, sin: false, ph: q.ph, phMin: q.ph, phMax: q.ph, temp: q.temp, tempMin: q.temp, tempMax: q.temp, lecturas: null, contexto: q.contexto, dudas: q.dudas };
+      return { t, corre, sin: true, ph: null, temp: null, dudas: [] };
     });
   }
 
@@ -100,7 +108,7 @@
       if (filas.has(t) && total.get(t) > n) continue;
       const de = k => { const m = r.mediciones?.[k], s = r.resumen?.[k]; return M.esInvalida(m) ? [null, null, null] : [m.valor, s?.minimo ?? m.valor, s?.maximo ?? m.valor]; };
       const [ph, phMin, phMax] = de('ph'), [temp, tempMin, tempMax] = de('temperatura');
-      filas.set(t, { sin: ph == null && temp == null, ph, phMin, phMax, temp, tempMin, tempMax, lecturas: n, contexto: r.contexto });
+      filas.set(t, { sin: ph == null && temp == null, ph, phMin, phMax, temp, tempMin, tempMax, lecturas: n, contexto: r.contexto, dudas: [...new Set([...dudosas(r.mediciones), ...dudosas(r.puntual)])] });
       total.set(t, n);
     }
     return filas;
@@ -129,11 +137,25 @@
   // Las horas de todos los nodos, con la mediana de los demás y quién se alejó en cada hora.
   function tabla(lista, dia) {
     const filas = new Map(lista.map(q => [q.clave, horas(q, dia)]));
+    const claros = { ph: new Set(), temp: new Set() };
+    for (const [clave, f] of filas) for (const c of ['ph', 'temp']) if (f.some(x => x[c] != null && !x.dudas.includes(c))) claros[c].add(clave);
+    const claro = (q, c) => claros[c].has(q.clave);
+    // `cual` elige el promedio de la hora (nada), su mínimo ('Min') o su máximo ('Max').
+    const valores = (qs, k, c, cual = '') => { const hay = qs.some(q => claro(q, c)); return ok(qs.map(q => filas.get(q.clave)[k]).filter(x => !hay || !x.dudas.includes(c)).map(x => x[c + cual])); };
+    const margen = (qs, k, c) => { const mins = valores(qs, k, c, 'Min'); return mins.length ? [Math.min(...mins), Math.max(...valores(qs, k, c, 'Max'))] : null; };
+    const extremos = (qs, c) => { const m = Array.from({ length: 24 }, (_, k) => margen(qs, k, c)).filter(Boolean); return m.length ? [Math.min(...m.map(x => x[0])), Math.max(...m.map(x => x[1]))] : null; };
     for (let k = 0; k < 24; k++) {
-      const juntas = [...filas.values()].map(f => f[k]).filter(x => x.ph != null && comparable(x.contexto)), medio = juntas.length >= MINIMO_PARA_COMPARAR ? mediana(juntas.map(x => x.ph)) : null;
+      const juntas = [...filas.values()].map(f => f[k]).filter(x => x.ph != null && comparable(x.contexto) && !x.dudas.includes('ph')), medio = juntas.length >= MINIMO_PARA_COMPARAR ? mediana(juntas.map(x => x.ph)) : null;
       for (const x of juntas) x.lejos = medio != null && Math.abs(x.ph - medio) > LEJOS_PH;
     }
-    return { de: q => filas.get(q.clave), promedio: (qs, k, c) => prom(qs.map(q => filas.get(q.clave)[k][c])), demas: (q, k, c) => mediana(lista.filter(o => o !== q).map(o => filas.get(o.clave)[k][c])) };
+    // El día de un nodo para su curva chica: promedio, mínimo y máximo de cada hora, y los extremos de las 24 horas.
+    // Cada curva usa su propia escala, la de esos extremos; `MINIMO_VISIBLE` evita que una variación mínima parezca grande.
+    const MINIMO_VISIBLE = { ph: 0.3, temp: 1 };
+    const delDia = (q, c) => {
+      const f = listas([q], dia) ? reves(filas.get(q.clave)) : [], mins = f.map(x => x[c + 'Min'] ?? null), maxs = f.map(x => x[c + 'Max'] ?? null), hay = ok(mins).length > 0;
+      return { c, media: f.map(x => x[c]), mins, maxs, min: hay ? Math.min(...ok(mins)) : null, max: hay ? Math.max(...ok(maxs)) : null, limites: limites([...mins, ...maxs], MINIMO_VISIBLE[c]) };
+    };
+    return { de: q => filas.get(q.clave), delDia, valores, margen, extremos, promedio: (qs, k, c) => prom(valores(qs, k, c)), demas: (q, k, c) => mediana(valores(lista.filter(o => o !== q), k, c)) };
   }
 
   // ---------- Curvas (de la hora más antigua a la actual, en un lienzo de 240 × 100) ----------
@@ -168,22 +190,22 @@
     return partes.join('') || 'M0 0';
   }
 
-  // Curvas de un grupo en 24 horas: su promedio, la franja donde se mueven y, aparte, los nodos que se alejaron.
+  // Curvas de un grupo en 24 horas: su promedio, la franja donde se mueven (del mínimo al máximo medido en cada hora) y, aparte, los nodos que se alejaron.
   function curvasDia(tab, lista, grupo, c, minimo) {
     const aparte = c === 'ph' ? grupo.filter(q => tab.de(q).some(x => x.lejos)) : [], comunes = grupo.filter(q => !aparte.includes(q)), base = comunes.length ? comunes : grupo, cuales = Array.from({ length: 24 }, (_, j) => 23 - j);
-    const valores = (qs, k) => ok(qs.map(q => tab.de(q)[k][c])), borde = f => cuales.map(k => { const v = valores(base, k); return v.length ? f(...v) : null; });
-    const mins = borde(Math.min), maxs = borde(Math.max), media = cuales.map(k => tab.promedio(grupo, k, c)), fuera = lista.filter(q => !grupo.includes(q)), otros = fuera.length ? cuales.map(k => tab.promedio(fuera, k, c)) : [];
+    const margenes = cuales.map(k => tab.margen(base, k, c)), mins = margenes.map(m => m && m[0]), maxs = margenes.map(m => m && m[1]), media = cuales.map(k => tab.promedio(grupo, k, c)), fuera = lista.filter(q => !grupo.includes(q)), otros = fuera.length ? cuales.map(k => tab.promedio(fuera, k, c)) : [];
     const sueltos = comunes.length ? aparte.map(q => reves(tab.de(q)).map(x => x[c])) : [], [lo, hi] = limites([...mins, ...maxs, ...media, ...otros, ...sueltos.flat()], minimo);
     return {
-      lo, hi, media, aparte: sueltos.length ? aparte : [], vacio: !ok(media).length, franja: grupo.length > 1 ? franja(mins, maxs, lo, hi) : 'M0 0', linea: trazo(media, lo, hi), resto: trazo(otros, lo, hi),
+      lo, hi, media, aparte: sueltos.length ? aparte : [], vacio: !ok(media).length, franja: franja(mins, maxs, lo, hi), linea: trazo(media, lo, hi), resto: trazo(otros, lo, hi),
       suelto: sueltos.map(s => trazo(s, lo, hi)).join('') || 'M0 0', altoSuelto: sueltos.length ? alto(sueltos[0][20] ?? hi, lo, hi) + '%' : '0',
-      rango: k => { const v = valores(grupo, k); return v.length ? [Math.min(...v), Math.max(...v)] : null; },
+      dudosos: grupo.some(q => tab.de(q).some(x => x[c] != null && !x.dudas.includes(c))) ? grupo.filter(q => tab.de(q).some(x => x.dudas.includes(c))) : [],
+      rango: k => tab.margen(grupo, k, c),
     };
   }
 
   // Compara dos nodos en una frase.
   function compararDos([a, b]) {
-    if (a.ph == null || b.ph == null || a.temp == null || b.temp == null) return a.nombre + ' y ' + b.nombre;
+    if (a.ph == null || b.ph == null || a.temp == null || b.temp == null || a.dudas.length || b.dudas.length) return a.nombre + ' y ' + b.nombre;
     if (b.ph > a.ph) [a, b] = [b, a];
     const dp = a.ph - b.ph, dt = a.temp - b.temp;
     const ph = dp < 0.05 ? 'tiene el mismo pH' : 'tiene el pH ' + (dp < 0.3 ? 'un poco ' : '') + 'más alto';
@@ -191,5 +213,5 @@
     return a.nombre + ' ' + ph + ' y ' + temp + ' que ' + b.nombre;
   }
 
-  window.Datos = { HORA, num, dos, enMinuscula, ok, prom, reloj, enPunto, esDeDia, leer, peor, conSenal, edificios, delEdificio, cargarHoras, listas, tabla, reves, limites, trazo, franja, curvasDia, compararDos };
+  window.Datos = { HORA, num, dos, enMinuscula, ok, prom, media, reloj, enPunto, esDeDia, leer, peor, conSenal, edificios, delEdificio, cargarHoras, listas, tabla, reves, limites, trazo, franja, curvasDia, compararDos };
 })();

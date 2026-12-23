@@ -16,9 +16,10 @@
     const escala = +getComputedStyle(document.documentElement).getPropertyValue('--escala') || 1, W = window.innerWidth / escala, alto = window.innerHeight / escala, chico = W < 640, K = Math.max(1, cuantos);
     const modo = K <= 4 ? 'pocos' : K <= 14 && !chico ? 'medio' : 'todos';
     const columnas = chico ? (K <= 4 ? 1 : 2) : modo === 'pocos' ? K : modo === 'medio' ? Math.ceil(K / 2) : 7;
-    const libres = Math.floor((alto - ocupado - (K <= 2 ? 236 : 312)) / (K <= 2 ? 10.8 : 10.1));
-    const filas = chico ? (K <= 4 ? 24 : 12) : modo === 'pocos' ? Math.max(12, Math.min(K <= 2 ? 40 : K === 3 ? 32 : 26, libres)) : modo === 'medio' ? 11 : 8;
-    return { K, W, chico, modo, columnas, filas };
+    const amplio = modo === 'pocos' && K >= 3 && !chico && alto >= 780 && W / K >= 340;  // Con lugar, los números y las curvas crecen.
+    const libres = Math.floor((alto - ocupado - (K <= 2 ? 266 : amplio ? 368 : 344)) / (K <= 2 ? 10.8 : 10.1));
+    const filas = chico ? (K <= 4 ? 24 : 12) : modo === 'pocos' ? Math.max(12, Math.min(K <= 2 ? 40 : K === 3 ? 32 : 26, libres)) : modo === 'medio' ? Math.max(8, Math.min(11, Math.floor(((alto - ocupado) / 2 - 214) / 10.1))) : 8;
+    return { K, W, chico, modo, columnas, filas, amplio };
   }
 
   function titulo(qs) {
@@ -29,27 +30,26 @@
     return qs.length + ' nodos elegidos' + (mal ? ', ' + mal + ' por revisar' : ', todos bien');
   }
 
-  function panel(q, m, par, serie, lp, lt) {
+  function panel(q, m, par, tab) {
     const { especie, curvita, aNodo } = window.Panel, corto = m.K > 10 || (m.K === 4 && m.W < 1280 && !m.chico) ? q.corto.replace(' que el resto', '') : q.corto;
     return h('article.lado', { 'data-estado': q.e, 'data-par': par, 'data-clave': q.clave },
       h('div.lado-cuerpo', null, h('div.lado-arte', { 'data-clave': m.filas }, A.arte('arte-lado', t => especie(q)(t + q.d.num * 3, m.filas * 2, m.filas, q.energia, true))),
       h('div.lado-pie', null,
         h('a.lado-nombre', aNodo(q), h('b', null, q.nombre), h('span', null, corto), m.modo === 'pocos' && !q.edificio.sinNombre && h('small', null, q.edificio.nombre)),
-        h('div.lado-medidas', null, [['ph', 'pH', 'pH', lp], ['temp', 'grados', '°C', lt]].map(([c, largo, u, l]) => h('span', null,
+        h('div.lado-medidas', null, [['ph', 'pH', 'pH'], ['temp', 'grados', '°C']].map(([c, largo, u]) => h('span', null,
           h('span.lado-numero', null, num(q[c]), m.modo !== 'pocos' && h('small', null, u)),
           m.modo === 'pocos' && h('small', null, largo),
-          m.modo !== 'todos' && curvita(serie(q, c), l, (c === 'ph' ? 'pH' : 'Temperatura') + ' en las últimas 24 horas')))))));
+          m.modo !== 'todos' && curvita(tab.delDia(q, c), c === 'ph' ? 'pH' : 'Temperatura')))))));
   }
 
   window.VistaComparar = function ({ lista, eds, tab }) {
     const P = window.Panel, qs = P.elegidos().map(clave => lista.find(q => q.clave === clave)).filter(Boolean), claves = qs.map(q => q.clave), m = medidas(qs.length), junto = m.W < 820;
-    const serie = (q, c) => D.reves(tab.de(q)).map(x => x[c]), lim = (c, minimo) => D.limites(qs.flatMap(q => serie(q, c)), minimo), lp = lim('ph', 0.4), lt = lim('temp', 1.5);
     const poner = sel => P.ir({ sel });
     let sanos = 0;
-    return h('div.comparar', { 'data-cielo': 'bosque', 'data-modo': m.modo, 'data-cuantos': qs.length <= 4 ? qs.length : 'mas' },
+    return h('div.comparar', { 'data-cielo': 'bosque', 'data-modo': m.modo, 'data-cuantos': qs.length <= 4 ? qs.length : 'mas', 'data-amplio': m.amplio },
       h('div.comparar-cabeza', null, h('header.cabecera', null, P.navegacion(), P.alLado()), h('h1', { 'data-clave': claves.join() }, titulo(qs))),
       h('main.lados', { estilo: { '--columnas': qs.length ? m.columnas : 1 } },
-        qs.length ? qs.map(q => panel(q, m, q.e === 'ok' && sanos++ % 2 === 1, serie, lp, lt))
+        qs.length ? qs.map(q => panel(q, m, q.e === 'ok' && sanos++ % 2 === 1, tab))
           : h('div.lados-vacio', { 'data-clave': 'vacio' }, A.arte('gran', t => A.cuarteto(t, 88, 44, 1, true)), h('span', null, 'Toca los números de ' + (junto ? 'arriba' : 'abajo') + ', los que quieras'))),
       h('nav.elegir', { 'aria-label': 'Elegir nodos' },
         h('div.elegir-ayuda', null,
