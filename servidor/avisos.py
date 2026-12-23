@@ -1,4 +1,4 @@
-"""Avisos por Telegram: nodos sin reportar, recolector caído, disco y respaldos.
+"""Avisos por Telegram: nodos sin reportar, lecturas malas, recolector, disco y respaldos.
 
 Corre una revisión y termina (lo llama un temporizador cada minuto), así sigue
 avisando aunque el recolector se haya caído.
@@ -10,7 +10,7 @@ Uso:
 """
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
@@ -20,10 +20,17 @@ import urllib.request
 
 from .almacen import AlmacenSQLite
 from .configuracion import Configuracion, cargar_configuracion
-from .modelo import ahora_utc, parsear_iso
+from .modelo import a_iso, ahora_utc, parsear_iso
 from .recolector import leer_estado_recolector
 
 HORAS_MAXIMAS_SIN_RESPALDO = 36
+# Para avisar (o dar por resuelto) se miran los últimos minutos, no una sola lectura.
+MINUTOS_REVISION_LECTURAS = 5
+LECTURAS_MINIMAS = 3
+CALIDADES_MALAS = frozenset({'sospechosa', 'invalida'})
+NOMBRES_METRICAS = {
+    'ph': 'pH', 'orp': 'ORP', 'tds': 'TDS', 'gravedad_especifica': 'gravedad específica',
+}
 
 
 class ErrorTelegram(Exception):
@@ -58,6 +65,30 @@ def _duracion(segundos: float) -> str:
     return f'{horas} h' if horas < 48 else f'{horas // 24} días'
 
 
+def _revisar_lecturas(nombre: str, minutos: list[dict]) -> tuple[bool, dict | None]:
+    """(se puede decidir, problema) según las lecturas recientes de un nodo.
+
+    Hay problema si alguna métrica salió mala en todas. Si salió mala solo a
+    ratos, no se decide: se mantiene lo ya avisado para no repetir mensajes.
+    """
+    if len(minutos) < LECTURAS_MINIMAS:
+        return False, None
+    malas = [
+        {m: v for m, v in fila['mediciones'].items() if v.get('calidad') in CALIDADES_MALAS}
+        for fila in minutos
+    ]
+    siempre = [m for m in malas[0] if all(m in fila for fila in malas)]
+    if not siempre:
+        return not any(malas), None
+    metricas = ', '.join(NOMBRES_METRICAS.get(m, m) for m in siempre)
+    errores = sorted({fila[m]['error'] for fila in malas for m in siempre if fila[m].get('error')})
+    detalle = f' ({", ".join(errores)})' if errores else ''
+    return True, {
+        'aviso': f'🟠 {nombre} entrega lecturas malas de {metricas}{detalle}.',
+        'resuelto': f'✅ {nombre} volvió a dar lecturas normales.',
+    }
+
+
 def detectar_problemas(config: Configuracion, anteriores: dict, ahora: datetime) -> dict:
     """Problemas vigentes como {clave: {'aviso': texto, 'resuelto': texto}}.
 
@@ -80,7 +111,7 @@ def detectar_problemas(config: Configuracion, anteriores: dict, ahora: datetime)
         recolector_bien and iniciado and (ahora - parsear_iso(iniciado)).total_seconds() >= plazo
     )
     if not puede_juzgar_nodos:
-        problemas.update({k: v for k, v in anteriores.items() if k.startswith('nodo:')})
+        problemas.update({k: v for k, v in anteriores.items() if k.startswith(('nodo:', 'lectura:'))})
     elif Path(config.ruta_sqlite).is_file():
         almacen = AlmacenSQLite(config.ruta_sqlite)
         propios = {'gateway_id': config.id_gateway}
@@ -90,8 +121,18 @@ def detectar_problemas(config: Configuracion, anteriores: dict, ahora: datetime)
             if not ultima.get('recibido_en') or not config.permite_nodo(nodo):
                 continue
             edad = (ahora - parsear_iso(ultima['recibido_en'])).total_seconds()
+            nombre = alias.get(nodo) or nodo
+            decidido, problema = _revisar_lecturas(nombre, almacen.documentos('minutos', {
+                **propios, 'nodo': nodo, 'timestamp': {
+                    '$gte': a_iso(ahora - timedelta(minutes=MINUTOS_REVISION_LECTURAS)),
+                    '$lt': a_iso(ahora + timedelta(minutes=1)),
+                },
+            }))
+            if not decidido:
+                problema = anteriores.get(f'lectura:{nodo}')
+            if problema:
+                problemas[f'lectura:{nodo}'] = problema
             if edad > plazo:
-                nombre = alias.get(nodo) or nodo
                 problemas[f'nodo:{nodo}'] = {
                     'aviso': f'🔴 {nombre} no reporta hace {_duracion(edad)}.',
                     'resuelto': f'✅ {nombre} volvió a reportar.',

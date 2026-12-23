@@ -206,7 +206,7 @@ sudo systemctl start microalgas-recolector microalgas-panel
 
 ## Avisos por Telegram (opcional)
 
-El servidor avisa cuando un nodo lleva 10 minutos sin reportar (y cuando vuelve), si el recolector se cae, si queda poco disco o si el respaldo diario se atrasa. Solo necesita Internet de salida.
+El servidor avisa cuando un nodo lleva 10 minutos sin reportar, cuando lleva unos minutos entregando lecturas malas (saturadas, fuera de rango o sensor desconectado) y cuando se recupera; también si el recolector se cae, si queda poco disco o si el respaldo diario se atrasa. Solo necesita Internet de salida.
 
 1. En Telegram, habla con **@BotFather**, envía `/newbot` y guarda el token.
 2. Escríbele `/start` a tu bot (o agrégalo a un grupo y escribe `/start` ahí).
