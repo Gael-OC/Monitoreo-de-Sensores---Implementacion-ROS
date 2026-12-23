@@ -2,11 +2,11 @@
  * @file motor_controller.h
  * @brief Controlador dual de motores DC con driver MINI 298 y PWM directo
  *
- * Motor 1 (cableado listo):
- *   IN1=GPIO25  IN2=GPIO26  EN=GPIO14
+ * Motor 1:
+ *   IN1=GPIO15  IN2=GPIO16  EN=GPIO14
  *
  * Motor 2:
- *   IN1=GPIO27  IN2=GPIO33  EN=GPIO32
+ *   IN1=GPIO17  IN2=GPIO18  EN=GPIO21
  *
  * Uso básico:
  *   motor_controller_init();          // inicializa ambos motores
@@ -25,8 +25,8 @@
 // ─────────────────────────────────────
 
 typedef enum {
-    MOTOR_1 = 0,   ///< GPIO 25/26/14
-    MOTOR_2 = 1,   ///< GPIO 27/33/32
+    MOTOR_1 = 0,   ///< GPIO 15/16/14
+    MOTOR_2 = 1,   ///< GPIO 17/18/21
     MOTOR_COUNT
 } motor_id_t;
 

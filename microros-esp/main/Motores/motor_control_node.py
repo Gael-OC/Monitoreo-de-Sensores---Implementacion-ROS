@@ -35,8 +35,8 @@ try:
 except ImportError:
     KEYBOARD_AVAILABLE = False
 
-MOTOR_LABELS = {1: "MOTOR 1  (GPIO 25/26/14)",
-                2: "MOTOR 2  (GPIO 27/33/32)"}
+MOTOR_LABELS = {1: "MOTOR 1  (GPIO 15/16/14)",
+                2: "MOTOR 2  (GPIO 17/18/21)"}
 
 
 def _indicator(active: int) -> str:
@@ -199,8 +199,8 @@ class MotorControlNode(Node):
 def main(args=None):
     print("=" * 55)
     print("   NODO ROS 2 — CONTROL DUAL DE MOTORES")
-    print("   M1: GPIO 25 / 26 / 14")
-    print("   M2: GPIO 27 / 33 / 32")
+    print("   M1: GPIO 15 / 16 / 14")
+    print("   M2: GPIO 17 / 18 / 21")
     print("=" * 55)
 
     if not KEYBOARD_AVAILABLE:

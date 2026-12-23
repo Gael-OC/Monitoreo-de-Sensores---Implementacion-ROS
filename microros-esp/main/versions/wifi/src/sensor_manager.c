@@ -76,21 +76,21 @@ bool sensor_manager_init(void)
         return false;
     }
     
-    // Calibración del ADC
-    adc_cali_line_fitting_config_t cali_config = {
+    // Calibración del ADC (el ESP32-S3 solo admite curve fitting)
+    adc_cali_curve_fitting_config_t cali_config = {
         .unit_id = ADC_UNIT_1,
         .atten = ADC_ATTEN,
         .bitwidth = ADC_WIDTH,
     };
     
-    if (adc_cali_create_scheme_line_fitting(&cali_config, &adc_cali_handle) == ESP_OK) {
+    if (adc_cali_create_scheme_curve_fitting(&cali_config, &adc_cali_handle) == ESP_OK) {
         ESP_LOGI(TAG, "Calibración ADC: OK");
     } else {
         ESP_LOGW(TAG, "Calibración ADC no disponible, usando valores RAW");
     }
     
-    ESP_LOGI(TAG, "Canal temperatura: GPIO39 (ADC1_CH3)");
-    ESP_LOGI(TAG, "Canal pH: GPIO36 (ADC1_CH0)");
+    ESP_LOGI(TAG, "Canal temperatura: GPIO5 (ADC1_CH4)");
+    ESP_LOGI(TAG, "Canal pH: GPIO4 (ADC1_CH3)");
     ESP_LOGI(TAG, "Sistema de sensores inicializado");
     
     return true;
@@ -165,7 +165,7 @@ float sensor_read_ph_voltage_raw(void)
 void sensor_manager_deinit(void)
 {
     if (adc_cali_handle) {
-        adc_cali_delete_scheme_line_fitting(adc_cali_handle);
+        adc_cali_delete_scheme_curve_fitting(adc_cali_handle);
         adc_cali_handle = NULL;
     }
     

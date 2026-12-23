@@ -97,9 +97,9 @@ Para agregar un tercer topic (ejemplo: "turbidez"), modifica estos **8 archivos*
 
 ```diff
 // Canales ADC
-#define ADC_TEMP_CHANNEL    ADC_CHANNEL_3  // GPIO39 (VN) - Temperatura
-#define ADC_PH_CHANNEL      ADC_CHANNEL_0  // GPIO36 (VP) - pH
-+#define ADC_TURBIDITY_CHANNEL ADC_CHANNEL_6  // GPIO34 - Turbidez
+#define ADC_TEMP_CHANNEL    ADC_CHANNEL_4  // GPIO5 - Temperatura
+#define ADC_PH_CHANNEL      ADC_CHANNEL_3  // GPIO4 - pH
++#define ADC_TURBIDITY_CHANNEL ADC_CHANNEL_5  // GPIO6 - Turbidez
 
 // Calibración
 #define TEMP_OFFSET_CAL     -1.5

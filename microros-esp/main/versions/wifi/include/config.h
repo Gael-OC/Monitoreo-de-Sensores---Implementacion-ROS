@@ -1,20 +1,28 @@
 /**
  * @file config.h
  * @brief Configuración centralizada del sistema de sensores
+ *
+ * Tótem 01 Lab: ESP32-S3 N16R8 (16 MB de flash, 8 MB de PSRAM octal).
+ * El Tótem 02 usa un ESP32 clásico y su firmware vive en otra rama.
  */
 
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#include "sdkconfig.h"
 #include "esp_adc/adc_oneshot.h"
+
+#if !CONFIG_IDF_TARGET_ESP32S3
+#error "Esta rama es para el ESP32-S3 del Tótem 01. Ejecuta: idf.py set-target esp32s3"
+#endif
 
 // ========================================
 // CONFIGURACIÓN DEL HARDWARE
 // =====================================
 
-// Canales ADC
-#define ADC_TEMP_CHANNEL    ADC_CHANNEL_3  // GPIO39 (VN) - Temperatura
-#define ADC_PH_CHANNEL      ADC_CHANNEL_0  // GPIO36 (VP) - pH
+// Canales ADC. En el ESP32-S3, ADC1_CHn corresponde a GPIO(n+1).
+#define ADC_TEMP_CHANNEL    ADC_CHANNEL_4  // GPIO5 - Temperatura
+#define ADC_PH_CHANNEL      ADC_CHANNEL_3  // GPIO4 - pH
 #define ADC_ATTEN           ADC_ATTEN_DB_12
 #define ADC_WIDTH           ADC_BITWIDTH_12
 
@@ -48,8 +56,8 @@
 //#define PH_SLOPE       0.003622                              
 //#define PH_INTERCEPT   0.683614 
 
-// Coeficientes de la imagen instalada en Tótem 02 Lab.
-// Su exactitud en este montaje queda por comprobar con buffers de referencia.
+// PROVISIONAL: coeficientes heredados del Tótem 02 Lab (otra placa).
+// Hay que recalibrar el Tótem 01 con buffers de referencia antes de usar el pH.
 #define PH_SLOPE       0.003848
 #define PH_INTERCEPT   0.424346
 
@@ -112,11 +120,11 @@
 // CONFIGURACIÓN DE MOTOR DC - Driver MINI 298
 // ========================================
 
-// ---- MOTOR 1 (cableado actual) ----
+// ---- MOTOR 1 ----
 // Pines GPIO para driver MINI 298 (con PWM directo en IN1/IN2)
-// ⚠️  No modificar: el cableado físico ya está listo con estos pines
-#define MOTOR_IN1_PIN        GPIO_NUM_25  // PWM dirección izquierda
-#define MOTOR_IN2_PIN        GPIO_NUM_26  // PWM dirección derecha
+// En el S3 N16R8 no usar GPIO22-25 (no existen) ni GPIO26-37 (flash y PSRAM).
+#define MOTOR_IN1_PIN        GPIO_NUM_15  // PWM dirección izquierda
+#define MOTOR_IN2_PIN        GPIO_NUM_16  // PWM dirección derecha
 #define MOTOR_EN_PIN         GPIO_NUM_14  // Enable del driver (HIGH = ON)
 
 // Configuración PWM para control de velocidad
@@ -138,9 +146,9 @@
 #define MOTOR_SPEED_DEFAULT  MOTOR_SPEED_FAST
 
 // ---- MOTOR 2 (pines reservados — pendiente de conexión) ----
-#define MOTOR2_IN1_PIN       GPIO_NUM_27  // PWM dirección izquierda
-#define MOTOR2_IN2_PIN       GPIO_NUM_33  // PWM dirección derecha
-#define MOTOR2_EN_PIN        GPIO_NUM_32  // Enable del driver (HIGH = ON)
+#define MOTOR2_IN1_PIN       GPIO_NUM_17  // PWM dirección izquierda
+#define MOTOR2_IN2_PIN       GPIO_NUM_18  // PWM dirección derecha
+#define MOTOR2_EN_PIN        GPIO_NUM_21  // Enable del driver (HIGH = ON)
 
 // Configuración PWM - Motor 2 (timer y canales independientes)
 #define MOTOR2_PWM_TIMER      LEDC_TIMER_1

@@ -1,6 +1,6 @@
 /**
  * @file motor_controller.c
- * @brief Controlador dual de motores DC — MOTOR_1 (GPIO25/26/14) y MOTOR_2 (GPIO27/33/32)
+ * @brief Controlador dual de motores DC — MOTOR_1 (GPIO15/16/14) y MOTOR_2 (GPIO17/18/21)
  */
 
 #include "../include/motor_controller.h"
@@ -28,8 +28,8 @@ typedef struct {
 
 static const motor_hw_t hw[MOTOR_COUNT] = {
     [MOTOR_1] = {
-        .in1_pin = MOTOR_IN1_PIN,      // GPIO 25
-        .in2_pin = MOTOR_IN2_PIN,      // GPIO 26
+        .in1_pin = MOTOR_IN1_PIN,      // GPIO 15
+        .in2_pin = MOTOR_IN2_PIN,      // GPIO 16
         .en_pin  = MOTOR_EN_PIN,       // GPIO 14
         .timer   = MOTOR_PWM_TIMER,    // LEDC_TIMER_0
         .ch_in1  = MOTOR_IN1_CHANNEL,  // LEDC_CHANNEL_0
@@ -37,9 +37,9 @@ static const motor_hw_t hw[MOTOR_COUNT] = {
         .label   = "MOTOR 1"
     },
     [MOTOR_2] = {
-        .in1_pin = MOTOR2_IN1_PIN,     // GPIO 27
-        .in2_pin = MOTOR2_IN2_PIN,     // GPIO 33
-        .en_pin  = MOTOR2_EN_PIN,      // GPIO 32
+        .in1_pin = MOTOR2_IN1_PIN,     // GPIO 17
+        .in2_pin = MOTOR2_IN2_PIN,     // GPIO 18
+        .en_pin  = MOTOR2_EN_PIN,      // GPIO 21
         .timer   = MOTOR2_PWM_TIMER,   // LEDC_TIMER_1
         .ch_in1  = MOTOR2_IN1_CHANNEL, // LEDC_CHANNEL_2
         .ch_in2  = MOTOR2_IN2_CHANNEL, // LEDC_CHANNEL_3

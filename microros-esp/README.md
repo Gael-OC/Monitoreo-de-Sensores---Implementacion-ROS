@@ -29,8 +29,8 @@ Firmware para ESP32 que lee el sensor dual **CWT-BL** (pH + temperatura) y publi
 ```
 ESP32 (micro-ROS)
 │
-├── GPIO36 → ADC pH    ─► sensor_manager_filtered.c
-├── GPIO39 → ADC Temp  ─┘  (Mediana 10 muestras, 2ms c/u)
+├── GPIO4  → ADC pH    ─► sensor_manager_filtered.c
+├── GPIO5  → ADC Temp  ─┘  (Mediana 10 muestras, 2ms c/u)
 │                              │
 │                         ros_publisher.c
 │                              │
@@ -42,7 +42,7 @@ ESP32 (micro-ROS)
 │   [3] mac_part1              │
 │   [4] mac_part2              │
 │
-├── GPIO25/26 → Motor DC (LEDC PWM)
+├── GPIO15/16 → Motor DC (LEDC PWM)
 │   Topic: /motor_commands (String)
 │   Comandos: LEFT / RIGHT / STOP / SPEED_SET_XX
 │
@@ -66,7 +66,7 @@ def floats_to_mac(p1_f: float, p2_f: float) -> str:
 
 | Componente | Modelo | Notas |
 |---|---|---|
-| Microcontrolador | ESP32-DevKit | Dual-Core @ 240MHz, WiFi integrado |
+| Microcontrolador | ESP32-S3 N16R8 | Dual-Core @ 240MHz, WiFi integrado |
 | Sensor Dual | CWT-BL | pH (0–14) + Temp (-20°C a 80°C), salida 0–5V |
 | Driver Motor | MINI 298 | Control PWM directo en IN1/IN2 |
 
@@ -77,13 +77,14 @@ Sensor CWT-BL    ESP32
 ─────────────    ─────
 VCC (5V)  ──►   5V
 GND       ──►   GND
-Temp Out  ──►   GPIO39 (ADC1_CH3)
-pH Out    ──►   GPIO36 (ADC1_CH0)
+Temp Out  ──►   GPIO5 (ADC1_CH4)
+pH Out    ──►   GPIO4 (ADC1_CH3)
 
 Driver MINI 298  ESP32
 ───────────────  ─────
-IN1       ◄──   GPIO25 (PWM)
-IN2       ◄──   GPIO26 (PWM)
+IN1       ◄──   GPIO15 (PWM)
+IN2       ◄──   GPIO16 (PWM)
+EN        ◄──   GPIO14
 ```
 
 > ⚠️ El CWT-BL emite 0–5V. Verificar que el sensor esté configurado para salida 0–3.3V o usar divisor de tensión.
@@ -109,14 +110,14 @@ AGENT_PORT=8888
 
 | Parámetro | Valor | Descripción |
 |---|---|---|
-| `ADC_PH_CHANNEL` | `ADC_CHANNEL_0` (GPIO36) | Canal ADC sensor pH |
-| `ADC_TEMP_CHANNEL` | `ADC_CHANNEL_3` (GPIO39) | Canal ADC temperatura |
-| `PH_SLOPE` | `0.003848` | Pendiente de pH usada en Tótem 02 Lab |
-| `PH_INTERCEPT` | `0.424346` | Intercepto de pH usado en Tótem 02 Lab |
+| `ADC_PH_CHANNEL` | `ADC_CHANNEL_3` (GPIO4) | Canal ADC sensor pH |
+| `ADC_TEMP_CHANNEL` | `ADC_CHANNEL_4` (GPIO5) | Canal ADC temperatura |
+| `PH_SLOPE` | `0.003848` | Pendiente de pH provisional, heredada del Tótem 02 Lab |
+| `PH_INTERCEPT` | `0.424346` | Intercepto de pH provisional, heredado del Tótem 02 Lab |
 | `TEMP_OFFSET_CAL` | `-0.7` | Offset calibración temperatura |
 | `PUBLISH_INTERVAL_MS` | `60000` | Publicación al iniciar y luego cada minuto |
-| `MOTOR_IN1_PIN` | `GPIO25` | PWM motor dirección izquierda |
-| `MOTOR_IN2_PIN` | `GPIO26` | PWM motor dirección derecha |
+| `MOTOR_IN1_PIN` | `GPIO15` | PWM motor dirección izquierda |
+| `MOTOR_IN2_PIN` | `GPIO16` | PWM motor dirección derecha |
 
 ---
 
@@ -139,11 +140,45 @@ cd microros-esp/scripts
 
 ### Requisitos
 
-- **ESP-IDF v5.5.2** para replicar el firmware instalado en Tótem 02 Lab
+- **ESP-IDF v5.5.2**, la misma versión del firmware del Tótem 02 Lab
 - Credenciales WiFi configuradas en `main/versions/wifi/.env`
 - ESP32 conectado por USB para programarlo. En operación, el Tótem envía por WiFi al Agent.
 
-### Firmware del Tótem 02 Lab
+### Firmware del Tótem 01 Lab (esta rama)
+
+Esta rama es para un **ESP32-S3 N16R8**. `sdkconfig.totem01-esp32s3` fija el
+chip y los 16 MB de flash. Con el `.env` creado y ESP-IDF cargado:
+
+```bash
+cd microros-esp
+idf.py set-target esp32s3
+idf.py build
+idf.py -p PUERTO flash monitor
+```
+
+`PUERTO` suele ser `/dev/cu.usbmodem*` o `/dev/cu.usbserial*` en macOS y
+`/dev/ttyACM0` o `/dev/ttyUSB0` en Linux.
+
+| Señal | GPIO |
+|---|---|
+| pH | 4 |
+| Temperatura | 5 |
+| Motor 1 (IN1 / IN2 / EN) | 15 / 16 / 14 |
+| Motor 2 (IN1 / IN2 / EN) | 17 / 18 / 21 |
+
+No conectes nada a GPIO26-37: los usan la flash y la PSRAM.
+
+> ⚠️ Los coeficientes de pH vienen del Tótem 02. Recalibra este tótem con
+> buffers de referencia antes de usar sus valores de pH.
+
+Si en la misma carpeta ya compilaste el firmware del Tótem 02, borra antes
+`build/`, `sdkconfig` y lo generado por micro-ROS
+(`make -f libmicroros.mk clean` en `components/micro_ros_espidf_component`).
+Esa biblioteca se compila para un chip concreto y no sirve para el otro.
+
+### Firmware del Tótem 02 Lab (otra rama)
+
+Su código está en `codex/totem-02-lab-firmware`. Se conserva aquí como referencia.
 
 La imagen cargada el 15 de diciembre de 2026 se compiló con ESP-IDF
 `v5.5.2-dirty` para `esp32` clásico, con flash DIO a 40 MHz, configuración de
