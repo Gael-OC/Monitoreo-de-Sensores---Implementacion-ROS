@@ -225,7 +225,7 @@ function equipo(q) {
     wifi != null && ['Señal wifi', (wifi >= -60 ? 'Buena' : wifi >= -72 ? 'Regular' : 'Débil') + ' (' + wifi + ' dBm)'], cola > 0 && ['Horas por enviar', cola], ['Mide cada', (q.d.intervalo_esperado_seg || 60) + ' segundos'], ['Código', q.d.gateway_id + ' · ' + q.d.nodo],
   ].filter(Boolean);
   return h('div.equipo', null,
-    h('div.pastillas', null, propio && h('button.pastilla', { onclick: () => medir(q), disabled: E.orden?.clave === q.clave }, E.orden?.clave === q.clave ? E.orden.texto : 'Medir ahora'), h('button.pastilla', { onclick: () => configurar(q) }, 'Configurar'), h('a.pastilla', { href: '/historial?nodo=' + encodeURIComponent(q.clave) }, 'Otras fechas y descarga')),
+    h('div.pastillas', null, propio && h('button.pastilla', { onclick: () => medir(q), disabled: E.orden?.clave === q.clave }, E.orden?.clave === q.clave ? E.orden.texto : 'Medir ahora'), propio && h('button.pastilla', { onclick: () => window.Calibrador.abrir(q) }, 'Calibrar'), h('button.pastilla', { onclick: () => configurar(q) }, 'Configurar'), h('a.pastilla', { href: '/historial?nodo=' + encodeURIComponent(q.clave) }, 'Otras fechas y descarga')),
     h('details', null, h('summary', null, 'Datos del equipo'), h('dl', null, datos.map(([t, v]) => h('div', null, h('dt', null, t), h('dd', null, String(v)))))));
 }
 
@@ -296,6 +296,10 @@ $('editor-datos').onsubmit = async e => {
   if (segundos > 0) cuerpo.intervalo_esperado_seg = segundos;
   try {
     await M.json('/api/v1/nodos/' + encodeURIComponent(editando.d.gateway_id) + '/' + encodeURIComponent(editando.d.nodo), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    // El intervalo también se guarda en el propio nodo, si es de este servidor.
+    if (segundos >= 5 && segundos !== editando.d.intervalo_esperado_seg && servidor.modo_servidor !== 'central' && editando.d.gateway_id === servidor.gateway_id) {
+      await M.json('/api/v1/nodos/' + encodeURIComponent(editando.d.gateway_id) + '/' + encodeURIComponent(editando.d.nodo) + '/orden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'ajustar_intervalo', intervalo_seg: segundos }) });
+    }
     $('editor').close();
     await actualizar();
   } catch (error) { $('editor-error').textContent = error.message; }

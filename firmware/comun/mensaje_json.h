@@ -12,11 +12,12 @@
 #include "cola_horas.h"
 #include "tipos.h"
 
+// El contexto (cultivo, prueba…) lo decide el panel: el nodo no lo conoce y no lo manda.
 int json_armar_lectura(
     char *buf, size_t tam,
     const char *mac_hex, const char *tipo, const char *arranque_hex, uint32_t secuencia,
     const char *medido_iso_o_null, bool reloj_listo,
-    const char *contexto, const char *firmware, const char *calibracion,
+    const char *firmware, const char *calibracion,
     const metrica_meta_t *meta, size_t num_metricas, const lectura_sensor_t *lectura,
     int rssi_dbm, uint32_t cola_pendiente, uint32_t horas_descartadas
 );
@@ -24,7 +25,7 @@ int json_armar_lectura(
 int json_armar_hora(
     char *buf, size_t tam,
     const char *mac_hex, const segmento_hora_t *seg,
-    const char *hora_iso_o_null, const char *contexto, const char *estado_sonda,
+    const char *hora_iso_o_null, const char *estado_sonda,
     const metrica_meta_t *meta, size_t num_metricas
 );
 

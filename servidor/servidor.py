@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .almacen import AlmacenSQLite
+from .calibracion import RegistroCalibracion, calcular, resumir_vivo
 from .configuracion import Configuracion, cargar_configuracion
 from .modelo import a_iso, ahora_utc, parsear_iso
 from .recolector import leer_estado_recolector
@@ -44,6 +45,29 @@ class ActualizacionEquipo(BaseModel):
 class OrdenNodo(BaseModel):
     accion: Literal['medir_ahora', 'pausar', 'reanudar', 'subir_sonda', 'ajustar_intervalo']
     intervalo_seg: int | None = Field(default=None, ge=5, le=86400)
+
+
+class ModoCalibracion(BaseModel):
+    segundos: int = Field(ge=0, le=900)
+
+
+class PuntoCalibracion(BaseModel):
+    crudo: float
+    referencia: float
+
+
+class CalculoCalibracion(BaseModel):
+    metrica: str = Field(min_length=1, max_length=64)
+    puntos: list[PuntoCalibracion] = Field(min_length=1, max_length=6)
+    nota: str = Field(default='', max_length=160)
+
+
+class RestaurarCalibracion(BaseModel):
+    metrica: str = Field(min_length=1, max_length=64)
+    id: str | None = Field(default=None, max_length=24)  # None = valores de fábrica
+
+
+SEGUNDOS_CALIBRANDO = 45
 
 
 def _publicar_orden_mqtt(config: Configuracion, gateway: str, nodo: str, orden: dict) -> None:
@@ -248,8 +272,13 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
                 edad = max(0.0, (ahora_utc() - parsear_iso(ultima['recibido_en'])).total_seconds())
             intervalo = meta.get('intervalo_esperado_seg', 60)
             limite = max(30, 3 * intervalo)
+            calibrando_en = (ultima or {}).get('calibrando_en')
             lista.append(dict(
                 meta,
+                calibrando=bool(
+                    calibrando_en
+                    and (ahora_utc() - parsear_iso(calibrando_en)).total_seconds() <= SEGUNDOS_CALIBRANDO
+                ),
                 ultima=ultima,
                 edad_segundos=edad,
                 reciente=(edad is not None and edad <= limite),
@@ -275,14 +304,15 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
             raise HTTPException(503, 'No se pudo guardar el cambio en MongoDB Atlas')
         return doc
 
-    @app.post('/api/v1/nodos/{gateway}/{nodo}/orden')
-    def ordenar_nodo(gateway: str, nodo: str, orden: OrdenNodo):
+    def nodo_propio(gateway: str, nodo: str) -> str:
         if cfg.modo_servidor != 'gateway' or gateway != cfg.id_gateway:
             raise HTTPException(400, 'Las órdenes directas se envían desde el gateway dueño del nodo')
         nodo_id = nodo.upper()
         if not cfg.permite_nodo(nodo_id):
             raise HTTPException(404, 'Nodo fuera de la lista permitida')
-        carga = orden.model_dump(exclude_none=True)
+        return nodo_id
+
+    def mandar(gateway: str, nodo_id: str, carga: dict) -> dict:
         carga['solicitado_en'] = a_iso(ahora_utc())
         try:
             enviar_orden(gateway, nodo_id, carga)
@@ -290,6 +320,79 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
             logger.warning('No se pudo publicar orden MQTT (%s)', type(error).__name__)
             raise HTTPException(503, 'No se pudo enviar la orden al broker MQTT')
         return {'enviada': True, 'nodo': nodo_id, 'orden': carga}
+
+    @app.post('/api/v1/nodos/{gateway}/{nodo}/orden')
+    def ordenar_nodo(gateway: str, nodo: str, orden: OrdenNodo):
+        return mandar(gateway, nodo_propio(gateway, nodo), orden.model_dump(exclude_none=True))
+
+    # ---------- Calibración ----------
+    def registro_de(gateway: str, nodo: str) -> tuple[RegistroCalibracion, dict]:
+        nodo_id = nodo_propio(gateway, nodo)
+        registro = RegistroCalibracion(almacen, gateway, nodo_id)
+        ajustes = registro.ajustes()
+        if not ajustes:
+            raise HTTPException(409, 'Este nodo todavía no se puede calibrar desde el panel: necesita el firmware 2.2.0 o posterior')
+        return registro, ajustes
+
+    def recta_de(ajustes: dict, datos: CalculoCalibracion) -> dict:
+        vigente = ajustes['calibraciones'].get(datos.metrica)
+        if not vigente:
+            raise HTTPException(422, 'Este nodo no tiene esa medida')
+        try:
+            return calcular(datos.metrica, [p.model_dump() for p in datos.puntos], vigente)
+        except ValueError as error:
+            raise HTTPException(422, str(error))
+
+    @app.get('/api/v1/nodos/{gateway}/{nodo}/calibracion')
+    def ver_calibracion(gateway: str, nodo: str):
+        registro, ajustes = registro_de(gateway, nodo)
+        vigentes = {c['id'] for c in ajustes['calibraciones'].values() if c['id']}
+        return {
+            'ajustes': ajustes,
+            'vivo': resumir_vivo(registro.vivo()),
+            'historial': [dict(r, vigente=r['id'] in vigentes) for r in registro.historial()],
+        }
+
+    @app.post('/api/v1/nodos/{gateway}/{nodo}/calibracion/modo')
+    def modo_calibracion(gateway: str, nodo: str, modo: ModoCalibracion):
+        registro, _ = registro_de(gateway, nodo)
+        respuesta = mandar(gateway, registro.nodo, {'accion': 'modo_calibracion', 'segundos': modo.segundos})
+        if modo.segundos == 0:
+            registro.terminar_vivo()
+        return respuesta
+
+    @app.post('/api/v1/nodos/{gateway}/{nodo}/calibracion/calcular')
+    def calcular_calibracion(gateway: str, nodo: str, datos: CalculoCalibracion):
+        return recta_de(registro_de(gateway, nodo)[1], datos)
+
+    @app.post('/api/v1/nodos/{gateway}/{nodo}/calibracion/guardar')
+    def guardar_calibracion(gateway: str, nodo: str, datos: CalculoCalibracion):
+        registro, ajustes = registro_de(gateway, nodo)
+        recta = recta_de(ajustes, datos)
+        ahora = ahora_utc()
+        identificador = f'cal-{ahora:%Y%m%d-%H%M%S}'
+        enviar = {'id': identificador, **{c: recta[c] for c in ('metrica', 'pendiente', 'intercepto', 'valida')}}
+        mandar(gateway, registro.nodo, {'accion': 'calibrar', 'id_orden': identificador, **enviar})
+        registro.anotar({**recta, 'id': identificador, 'guardada_en': a_iso(ahora), 'nota': datos.nota.strip()})
+        registro.reiniciar_serie()
+        return {**recta, 'id': identificador}
+
+    @app.post('/api/v1/nodos/{gateway}/{nodo}/calibracion/restaurar')
+    def restaurar_calibracion(gateway: str, nodo: str, datos: RestaurarCalibracion):
+        registro, ajustes = registro_de(gateway, nodo)
+        if datos.metrica not in ajustes['calibraciones']:
+            raise HTTPException(422, 'Este nodo no tiene esa medida')
+        if datos.id is None:
+            orden = {'accion': 'restaurar_calibracion', 'metrica': datos.metrica}
+        else:
+            previa = next((r for r in registro.historial() if r['id'] == datos.id and r['metrica'] == datos.metrica), None)
+            if not previa:
+                raise HTTPException(404, 'No se encontró esa calibración')
+            orden = {'accion': 'calibrar', **{c: previa[c] for c in ('id', 'metrica', 'pendiente', 'intercepto', 'valida')}}
+        orden['id_orden'] = f'res-{ahora_utc():%Y%m%d-%H%M%S}'
+        mandar(gateway, registro.nodo, orden)
+        registro.reiniciar_serie()
+        return {'id': datos.id or '', 'id_orden': orden['id_orden']}
 
     @app.get('/api/v1/historial')
     def historial(

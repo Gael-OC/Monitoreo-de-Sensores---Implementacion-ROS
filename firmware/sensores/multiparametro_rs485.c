@@ -8,6 +8,7 @@
 #include "perfil_activo.h"
 #if USAR_MULTIPARAM_RS485
 
+#include "calibracion.h"
 #include "sensor.h"
 
 #include <string.h>
@@ -25,13 +26,14 @@ static const char *TAG = "MODBUS";
 static bool s_listo = false;
 
 static const metrica_meta_t METRICAS[] = {
-    {"temperatura", "°C"},
-    {"ph", "pH"},
-    {"tds", "ppm"},
-    {"orp", "mV"},
-    {"salinidad", "ppt"},
-    {"gravedad_especifica", ""},
-    {"conductividad", "µS/cm"},
+    // El sensor ya entrega valores en su unidad: de fábrica no se corrige nada.
+    {"temperatura", "°C", "°C", 1.0f, 0.0f, 0, 0},
+    {"ph", "pH", "pH", 1.0f, 0.0f, 0.0f, 14.0f},
+    {"tds", "ppm", "ppm", 1.0f, 0.0f, 0, 0},
+    {"orp", "mV", "mV", 1.0f, 0.0f, 0, 0},
+    {"salinidad", "ppt", "ppt", 1.0f, 0.0f, 0, 0},
+    {"gravedad_especifica", "", "", 1.0f, 0.0f, 0, 0},
+    {"conductividad", "µS/cm", "µS/cm", 1.0f, 0.0f, 0, 0},
 };
 
 static uint16_t crc16_modbus(const uint8_t *buf, int len)
@@ -156,12 +158,7 @@ void sensor_leer(lectura_sensor_t *salida)
         (float)(((uint32_t)r[9] << 16) | r[10]),    // conductividad µS/cm
     };
     for (size_t i = 0; i < salida->cantidad; i++) {
-        salida->mediciones[i] = (medicion_t){
-            .valor = valores[i],
-            .tiene_valor = true,
-            .calidad = "sin_calibrar",
-            .error = NULL,
-        };
+        calibracion_convertir(i, valores[i], &salida->mediciones[i]);
     }
 }
 

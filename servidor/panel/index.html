@@ -6,10 +6,12 @@
 <title>Microalgas</title>
 <link rel="stylesheet" href="/panel/style.css">
 <link rel="stylesheet" href="/panel/panel.css">
+<link rel="stylesheet" href="/panel/calibrar.css">
 <script defer src="/panel/js/comun.js"></script>
 <script defer src="/panel/js/dibujos.js"></script>
 <script defer src="/panel/js/datos.js"></script>
 <script defer src="/panel/js/comparar.js"></script>
+<script defer src="/panel/js/calibrar.js"></script>
 <script defer src="/panel/js/app.js"></script>
 </head>
 <body>
@@ -23,10 +25,12 @@
     <label class="campo">Edificio<input id="lugar" maxlength="160" list="lugares" autocomplete="off"><small>Los nodos con el mismo edificio se muestran juntos</small></label>
     <datalist id="lugares"></datalist>
     <label class="campo">Uso<select id="contexto"><option value="cultivo">En cultivo</option><option value="prueba_en_seco">Prueba en seco</option><option value="calibracion">Calibración</option><option value="sin_definir">Sin definir</option></select><small>Se aplica desde la próxima medición</small></label>
-    <label class="campo">Cada cuántos segundos mide<input id="intervalo" type="number" min="1" max="86400" step="1" inputmode="numeric"><small>Si pasa tres veces este tiempo sin señal, el panel avisa</small></label>
+    <label class="campo">Cada cuántos segundos mide<input id="intervalo" type="number" min="1" max="86400" step="1" inputmode="numeric"><small>También cambia en el nodo. Si pasa tres veces este tiempo sin señal, el panel avisa</small></label>
     <p id="editor-error" class="error" role="alert"></p>
     <div class="pastillas"><button type="button" id="cancelar" class="pastilla">Cancelar</button><button class="pastilla principal">Guardar</button></div>
   </form>
 </dialog>
+
+<dialog id="calibrador" class="calibrador" aria-labelledby="calibrador-titulo"><div id="calibrador-cuerpo"></div></dialog>
 </body>
 </html>

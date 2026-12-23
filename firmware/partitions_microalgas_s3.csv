@@ -1,7 +1,11 @@
 # Tabla de particiones ESP32-S3 (16 MB) con Tailscale.
-# La aplicación necesita 3 MB, por eso la cola horaria va más arriba.
+# nvs guarda la identidad de Tailscale: no moverla ni borrarla.
+# Por USB se graba "factory"; por Wi-Fi se alternan ota_0 y ota_1.
 # Name,      Type, SubType, Offset,   Size
 nvs,         data, nvs,     0x9000,   0x6000
 phy_init,    data, phy,     0xf000,   0x1000
 factory,     app,  factory, 0x10000,  0x300000
 cola_horas,  data, nvs,     0x310000, 0x60000
+otadata,     data, ota,     0x370000, 0x2000
+ota_0,       app,  ota_0,   0x380000, 0x300000
+ota_1,       app,  ota_1,   0x680000, 0x300000

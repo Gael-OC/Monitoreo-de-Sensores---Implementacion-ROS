@@ -2,8 +2,8 @@
  * @file perfil_activo.h
  * @brief Selecciona el archivo de perfil según la opción -DPERFIL de CMake.
  *
- * Para editar pines, intervalo o calibración, modifica únicamente el archivo
- * correspondiente en firmware/perfiles/.
+ * Para editar pines, modifica únicamente el archivo correspondiente en
+ * firmware/perfiles/. El intervalo y las calibraciones se cambian desde el panel.
  */
 #ifndef PERFIL_ACTIVO_H
 #define PERFIL_ACTIVO_H
@@ -24,7 +24,6 @@
 #ifndef CRED_TS_NOMBRE
 #define CRED_TS_NOMBRE ""
 #endif
-#define URI_MQTT_TAILSCALE "mqtt://" CRED_TS_SERVIDOR_IP ":1883"
 
 #ifndef PERFIL_ID
 #define PERFIL_ID 1

@@ -59,7 +59,7 @@ flowchart TD
 | `almacen.py` | Administra SQLite en modo WAL. Guarda `equipos`, `ultima_lectura`, `horas` (indefinido), `horas_sin_fecha` y `minutos` (solo local por 7 días). Podado seguro: un minuto local solo se borra si su hora existe y Atlas ya la confirmó. |
 | `recolector.py` | Escucha Mosquitto, valida con `modelo.py`, guarda en SQLite y recién después del `commit` publica el acuse en `.../acuse`. También publica `microalgas/sistema/hora_utc` cada 15 s y escribe el latido de salud. |
 | `sincronizador.py` | Se conecta a MongoDB Atlas solo cuando hay red (si se cae Internet, el sistema local sigue funcionando). Crea la colección nativa **Time Series `horas`**, traduce filtros/lecturas entre la API y Time Series, y actualiza `lugares`, `equipos` y `ultima_lectura`. |
-| `servidor.py` | API REST FastAPI + archivos del panel web. Rutas: `/`, `/nodos`, `/historial`, `/pared`, `/salud`, `/api/v1/nodos`, `PATCH /api/v1/nodos/{gw}/{nodo}`, `POST .../orden`, `/api/v1/historial`, `/api/v1/exportar.csv`. |
+| `servidor.py` | API REST FastAPI + archivos del panel web. Rutas: `/`, `/nodos`, `/historial`, `/pared`, `/salud`, `/api/v1/nodos`, `PATCH /api/v1/nodos/{gw}/{nodo}`, `POST .../orden`, `.../calibracion` (ver, modo, calcular, guardar, restaurar), `/api/v1/historial`, `/api/v1/exportar.csv`. |
 | `mantenimiento.py` | Herramientas por terminal: `respaldar`, `verificar` y `reiniciar-pruebas --confirmar` (respalda siempre antes de borrar). |
 | `simulador.py` | Genera hasta 20 nodos simulados (analógicos y multiparámetro) en una SQLite de prueba sin necesitar hardware. |
 
@@ -108,7 +108,8 @@ flowchart TD
     COM --> MQTT["cliente_mqtt.c (Last Will, acuse, orden)"]
 ```
 
-- **Para cambiar un pin, calibración o intervalo:** edita únicamente el archivo `.h` del perfil correspondiente en `firmware/perfiles/`.
+- **Para calibrar o cambiar cada cuánto mide:** se hace en el panel (nodo → **Calibrar** o **Configurar**) y queda guardado en el ESP32. Ver [CALIBRACION.md](CALIBRACION.md).
+- **Para cambiar un pin:** edita únicamente el archivo `.h` del perfil correspondiente en `firmware/perfiles/`.
 - **Cola en flash (`cola_horas.c`):** 336 ranuras (~224 bytes cada una en una partición NVS de 384 KiB en `0x110000`), con punto de guardado cada 5 muestras. Si se reinicia a mitad de hora, sella el segmento parcial y lo envía al reconectar. Si el reloj UTC aún no está listo, el bloque se envía como `hora_utc: null` y termina en `horas_sin_fecha`.
 - **Resiliencia:** el ESP32 nunca borra un segmento horario de su flash por «haberlo enviado»; solo lo borra cuando recibe `.../acuse` con el ID exacto `<MAC>:<ARRANQUE>:<SECUENCIA>` tras el `commit` en SQLite.
 

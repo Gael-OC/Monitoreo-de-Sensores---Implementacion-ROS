@@ -14,6 +14,9 @@ idf_component_register(
         "cliente_mqtt.c"
         "selector_broker.c"
         "red_tailscale.c"
+        "recta.c"
+        "ajustes.c"
+        "actualizacion.c"
     INCLUDE_DIRS
         "."
         "../perfiles"
@@ -25,5 +28,7 @@ idf_component_register(
         nvs_flash
         mqtt
         json
+        app_update
+        mbedtls
         ${dependencias_objetivo}
 )

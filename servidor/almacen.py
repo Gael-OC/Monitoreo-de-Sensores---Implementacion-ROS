@@ -182,6 +182,22 @@ class AlmacenSQLite:
             doc['estado_conexion'] = estado
             self.guardar(db, 'ultima_lectura', doc, pendiente=True)
 
+    def marcar_senal(self, gateway_id: str, nodo: str, recibido_en: str, *, cada_segundos: int = 15) -> None:
+        """Un nodo en calibración no envía lecturas normales, pero sigue vivo."""
+        clave = f'{gateway_id}:{nodo}'
+        with self.conectar(escritura=True) as db:
+            fila = db.execute(
+                "SELECT documento FROM registros WHERE tipo='ultima_lectura' AND id=?", (clave,),
+            ).fetchone()
+            if not fila:
+                return
+            doc = json.loads(fila[0])
+            previa = doc.get('calibrando_en')
+            if previa and parsear_iso(recibido_en) - parsear_iso(previa) < timedelta(seconds=cada_segundos):
+                return
+            doc.update(recibido_en=recibido_en, calibrando_en=recibido_en)
+            self.guardar(db, 'ultima_lectura', doc, pendiente=True)
+
     def registrar_lectura(
         self,
         lectura: dict,

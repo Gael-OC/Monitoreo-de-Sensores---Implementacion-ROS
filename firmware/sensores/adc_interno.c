@@ -24,10 +24,26 @@ static const char *TAG = "ADC_INTERNO";
 static adc_oneshot_unit_handle_t s_adc = NULL;
 static adc_cali_handle_t s_cali = NULL;
 
+#define TOPE_SATURACION_MV ADC_TOPE_SATURACION_MV
+
 static const metrica_meta_t METRICAS[] = {
-    {"temperatura", "°C"},
-    {"ph", "pH"},
+    {"temperatura", "°C", "mV", CAL_FACTOR_DIVISOR_TEMP * CAL_TEMP_PENDIENTE_C_POR_V / 1000.0f, CAL_TEMP_OFFSET_C, 0, 0},
+    {"ph", "pH", "mV", CAL_PH_PENDIENTE, CAL_PH_INTERCEPTO, 0.0f, 14.0f},
 };
+
+/** Convierte un canal y marca la lectura si el voltaje está pegado al techo. */
+static void convertir(size_t indice, bool leido, float mv, medicion_t *salida)
+{
+    if (!leido || mv < 0.0f) {
+        *salida = (medicion_t){.tiene_valor = false, .calidad = "invalida", .error = "ADC_ERROR"};
+        return;
+    }
+    calibracion_convertir(indice, mv, salida);
+    if (salida->tiene_valor && mv >= TOPE_SATURACION_MV) {
+        salida->calidad = "sospechosa";
+        salida->error = "ADC_SATURADO";
+    }
+}
 
 static int comparar_int(const void *a, const void *b)
 {
@@ -116,21 +132,12 @@ void sensor_leer(lectura_sensor_t *salida)
     bool ok_temp = leer_canal_mv((adc_channel_t)ADC_CANAL_TEMP, &temp_mv);
     bool ok_ph = leer_canal_mv((adc_channel_t)ADC_CANAL_PH, &ph_mv);
 
-    if (ok_temp) {
-        salida->diag_temp_mv = temp_mv;
-        salida->tiene_diag_temp_mv = true;
-        calibracion_convertir_temp_mv(temp_mv, ADC_TOPE_SATURACION_MV, &salida->mediciones[0]);
-    } else {
-        salida->mediciones[0] = (medicion_t){.tiene_valor = false, .calidad = "invalida", .error = "ADC_ERROR"};
-    }
-
-    if (ok_ph) {
-        salida->diag_ph_mv = ph_mv;
-        salida->tiene_diag_ph_mv = true;
-        calibracion_convertir_ph_mv(ph_mv, ADC_TOPE_SATURACION_MV, &salida->mediciones[1]);
-    } else {
-        salida->mediciones[1] = (medicion_t){.tiene_valor = false, .calidad = "invalida", .error = "ADC_ERROR"};
-    }
+    salida->diag_temp_mv = temp_mv;
+    salida->tiene_diag_temp_mv = ok_temp;
+    salida->diag_ph_mv = ph_mv;
+    salida->tiene_diag_ph_mv = ok_ph;
+    convertir(0, ok_temp, temp_mv, &salida->mediciones[0]);
+    convertir(1, ok_ph, ph_mv, &salida->mediciones[1]);
 }
 
 #endif

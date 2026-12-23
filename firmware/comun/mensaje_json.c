@@ -24,7 +24,7 @@ int json_armar_lectura(
     char *buf, size_t tam,
     const char *mac_hex, const char *tipo, const char *arranque_hex, uint32_t secuencia,
     const char *medido_iso_o_null, bool reloj_listo,
-    const char *contexto, const char *firmware, const char *calibracion,
+    const char *firmware, const char *calibracion,
     const metrica_meta_t *meta, size_t num_metricas, const lectura_sensor_t *lectura,
     int rssi_dbm, uint32_t cola_pendiente, uint32_t horas_descartadas
 )
@@ -38,9 +38,9 @@ int json_armar_lectura(
         p = anexar(buf, tam, p, ",\"medido_en\":null,\"reloj_confiable\":false");
     }
     p = anexar(buf, tam, p,
-        ",\"estado_sonda\":\"%s\",\"contexto\":\"%s\",\"firmware\":\"%s\",\"calibracion\":\"%s\",\"mediciones\":{",
+        ",\"estado_sonda\":\"%s\",\"firmware\":\"%s\",\"calibracion\":\"%s\",\"mediciones\":{",
         lectura->estado_sonda ? lectura->estado_sonda : "sin_definir",
-        contexto, firmware, calibracion);
+        firmware, calibracion);
 
     for (size_t i = 0; i < num_metricas && i < lectura->cantidad; i++) {
         const medicion_t *m = &lectura->mediciones[i];
@@ -75,7 +75,7 @@ int json_armar_lectura(
 int json_armar_hora(
     char *buf, size_t tam,
     const char *mac_hex, const segmento_hora_t *seg,
-    const char *hora_iso_o_null, const char *contexto, const char *estado_sonda,
+    const char *hora_iso_o_null, const char *estado_sonda,
     const metrica_meta_t *meta, size_t num_metricas
 )
 {
@@ -89,8 +89,8 @@ int json_armar_hora(
     }
     p = anexar(buf, tam, p,
         ",\"mascara_minutos\":%" PRIu64 ",\"horas_descartadas\":%" PRIu32
-        ",\"contexto\":\"%s\",\"estado_sonda\":\"%s\",\"estadisticos\":{",
-        seg->mascara_minutos, seg->descartadas, contexto, estado_sonda);
+        ",\"estado_sonda\":\"%s\",\"estadisticos\":{",
+        seg->mascara_minutos, seg->descartadas, estado_sonda);
 
     bool primero = true;
     for (size_t i = 0; i < num_metricas; i++) {

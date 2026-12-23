@@ -15,8 +15,10 @@ import threading
 import time
 
 from .almacen import AlmacenSQLite, ErrorDetallePodado
+from .calibracion import RegistroCalibracion, validar_ajustes, validar_muestra
 from .configuracion import Configuracion, cargar_configuracion
 from .modelo import (
+    PATRON_ID,
     a_iso,
     ahora_utc,
     validar_estado_nodo,
@@ -71,7 +73,7 @@ class EstadoRecolector:
                 'ultimo_recibido': None,
                 'ultimo_commit': None,
             }
-            for canal in ('lectura', 'hora', 'estado')
+            for canal in ('lectura', 'hora', 'estado', 'ajustes', 'vivo')
         }
         self.mqtt_conectado = False
 
@@ -158,6 +160,19 @@ def procesar_mensaje(
                 return False
             _persistir_con_reintento(almacen.registrar_estado_nodo, estado_nodo)
 
+        elif canal in ('ajustes', 'vivo'):
+            if not PATRON_ID.fullmatch(nodo_topico):
+                raise ValueError('ID de nodo inválido')
+            if not config.permite_nodo(nodo_topico):
+                with estado.candado:
+                    contadores['filtrados'] += 1
+                return False
+            registro = RegistroCalibracion(almacen, config.id_gateway, nodo_topico)
+            if canal == 'ajustes':
+                _persistir_con_reintento(registro.guardar_ajustes, validar_ajustes(datos))
+            else:
+                _persistir_con_reintento(registro.agregar_muestra, validar_muestra(datos))
+
     except ErrorDetallePodado:
         with estado.candado:
             contadores['rechazados'] += 1
@@ -216,6 +231,8 @@ def main() -> None:
             cli.subscribe('microalgas/+/+/lectura', qos=1)
             cli.subscribe('microalgas/+/+/hora', qos=1)
             cli.subscribe('microalgas/+/+/estado', qos=1)
+            cli.subscribe('microalgas/+/+/ajustes', qos=1)
+            cli.subscribe('microalgas/+/+/vivo', qos=0)
         else:
             logger.warning('Conexión MQTT rechazada: %s', reason_code)
 

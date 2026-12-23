@@ -12,3 +12,6 @@ CONFIG_ESP_MAIN_TASK_STACK_SIZE=4096
 
 # Consola limpia sin filtrar secretos (ver red_wifi.c).
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# Actualización por Wi-Fi: si la versión nueva no arranca o no conecta, vuelve la anterior.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

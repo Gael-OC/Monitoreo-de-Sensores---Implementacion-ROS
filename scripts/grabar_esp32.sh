@@ -27,8 +27,8 @@ DIR_FW="$RAIZ/firmware"
 DIR_BUILD="$DIR_FW/build_${PERFIL}"
 
 case "$PERFIL" in
-  esp32_clasico_multiparam|esp32_clasico_analogico) TARGET="esp32" ;;
-  esp32_s3_analogico) TARGET="esp32s3" ;;
+  esp32_clasico_multiparam|esp32_clasico_analogico) TARGET="esp32"; POS_ARRANQUE=0x1000; POS_OTADATA=0x170000 ;;
+  esp32_s3_analogico) TARGET="esp32s3"; POS_ARRANQUE=0x0; POS_OTADATA=0x370000 ;;
   *) echo "Perfil desconocido: $PERFIL" >&2; exit 1 ;;
 esac
 
@@ -62,8 +62,36 @@ MARCA="$(date -u +%Y%m%dT%H%M%SZ)"
 RESPALDO="$RAIZ/respaldos/esp32-${MAC_REAL}-${MARCA}"
 mkdir -p "$RESPALDO"
 chmod 700 "$RESPALDO"
-python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
-  read_flash 0x0 0x400000 "$RESPALDO/flash_completa.bin"
+# esptool puede quedarse pegado leyendo ciertos datos. Por eso se lee por tramos: el que
+# falla se divide, y el sector que siga fallando se lee con el método lento del chip.
+# La placa queda detenida (no_reset) para que nada cambie entre un tramo y otro.
+VELOCIDAD=460800
+TRAMO="$RESPALDO/tramo.bin"
+leer_tramo() { # posición, tamaño
+  local modo=() limite=$(( 12 + $2 / 16384 ))
+  if (( $2 <= 4096 )); then modo=(--no-stub); limite=30; fi
+  if timeout "$limite" python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud "$VELOCIDAD" \
+       --after no_reset "${modo[@]}" read_flash --no-progress "$1" "$2" "$TRAMO" >/dev/null 2>&1 \
+     && [[ "$(stat -c %s "$TRAMO")" == "$2" ]]; then
+    cat "$TRAMO" >> "$RESPALDO/flash_completa.bin"
+    return
+  fi
+  if (( $2 <= 4096 )); then
+    printf 'ABORTADO: no se pudo leer 0x%x. No se escribió nada en la placa.\n' "$1" >&2
+    exit 1
+  fi
+  leer_tramo "$1" $(( $2 / 2 ))
+  leer_tramo $(( $1 + $2 / 2 )) $(( $2 / 2 ))
+}
+: > "$RESPALDO/flash_completa.bin"
+for (( POS = 0; POS < 0x400000; POS += 0x80000 )); do
+  leer_tramo "$POS" $(( 0x80000 ))
+  echo "    $(( (POS + 0x80000) * 100 / 0x400000 )) %"
+done
+rm -f "$TRAMO"
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud "$VELOCIDAD" --after no_reset \
+  verify_flash 0x0 "$RESPALDO/flash_completa.bin" \
+  || { echo "ABORTADO: el respaldo no coincide con la placa. No se escribió nada en ella." >&2; exit 1; }
 sha256sum "$RESPALDO/flash_completa.bin" > "$RESPALDO/SHA256SUMS"
 echo "Respaldo guardado en: $RESPALDO"
 
@@ -101,16 +129,20 @@ else
   FLASH_MODO=dio; FLASH_TAM=4MB; FLASH_FREC=40m
 fi
 
-echo "==> 4/5 Grabando tabla de particiones y aplicación (sin tocar NVS ni phy_init)…"
-python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
+echo "==> 4/5 Grabando arranque, particiones y aplicación (sin tocar NVS, calibraciones ni cola de horas)…"
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud "$VELOCIDAD" \
   write_flash --flash_mode "$FLASH_MODO" --flash_size "$FLASH_TAM" --flash_freq "$FLASH_FREC" \
+  "$POS_ARRANQUE" "$DIR_BUILD/bootloader/bootloader.bin" \
   0x8000 "$DIR_BUILD/partition_table/partition-table.bin" \
+  "$POS_OTADATA" "$DIR_BUILD/ota_data_initial.bin" \
   0x10000 "$DIR_BUILD/microalgas_v2.bin"
 
 echo "==> 5/5 Verificando digests escritos en flash…"
-python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud 460800 \
+python3 -m esptool --chip "$TARGET" --port "$PUERTO" --baud "$VELOCIDAD" \
   verify_flash --diff yes \
+  "$POS_ARRANQUE" "$DIR_BUILD/bootloader/bootloader.bin" \
   0x8000 "$DIR_BUILD/partition_table/partition-table.bin" \
+  "$POS_OTADATA" "$DIR_BUILD/ota_data_initial.bin" \
   0x10000 "$DIR_BUILD/microalgas_v2.bin"
 
 echo "Listo: placa $MAC_REAL actualizada con $PERFIL. Reversa en $RESPALDO/flash_completa.bin"

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "actualizacion.h"
 #include "cJSON.h"
 #include "cola_horas.h"
 #include "esp_log.h"
@@ -24,12 +25,21 @@ static char s_topico_hora[96];
 static char s_topico_estado[96];
 static char s_topico_acuse[96];
 static char s_topico_orden[96];
+static char s_topico_bloque[96];
+static char s_topico_extra[CANALES_EXTRA][96];
+static const char *const NOMBRES_EXTRA[CANALES_EXTRA] = {"ajustes", "vivo", "actualizacion"};
 static char s_fw[32];
 static char s_cal[48];
 
 static void manejar_mensaje(const char *topico, int topico_len, const char *datos, int datos_len)
 {
-    if (!topico || !datos || datos_len <= 0 || datos_len > 1024) return;
+    if (!topico || !datos || datos_len <= 0) return;
+    // Los bloques de firmware son binarios y más largos: van aparte.
+    if (topico_len == (int)strlen(s_topico_bloque) && memcmp(topico, s_topico_bloque, (size_t)topico_len) == 0) {
+        actualizacion_bloque((const uint8_t *)datos, (size_t)datos_len);
+        return;
+    }
+    if (datos_len > 1024) return;
     char copia_topico[128] = {0};
     char copia_datos[1025] = {0};
     if (topico_len >= (int)sizeof(copia_topico)) return;
@@ -51,11 +61,7 @@ static void manejar_mensaje(const char *topico, int topico_len, const char *dato
         }
     } else if (strcmp(copia_topico, s_topico_orden) == 0 && s_cb_orden) {
         cJSON *acc = cJSON_GetObjectItem(raiz, "accion");
-        cJSON *intv = cJSON_GetObjectItem(raiz, "intervalo_seg");
-        if (cJSON_IsString(acc) && acc->valuestring) {
-            int seg = cJSON_IsNumber(intv) ? (int)intv->valuedouble : 0;
-            s_cb_orden(acc->valuestring, seg);
-        }
+        if (cJSON_IsString(acc) && acc->valuestring) s_cb_orden(acc->valuestring, raiz);
     }
 
     cJSON_Delete(raiz);
@@ -72,6 +78,7 @@ static void manejar_evento(void *arg, esp_event_base_t base, int32_t id, void *d
         esp_mqtt_client_subscribe(s_cliente, "microalgas/sistema/hora_utc", 0);
         esp_mqtt_client_subscribe(s_cliente, s_topico_acuse, 1);
         esp_mqtt_client_subscribe(s_cliente, s_topico_orden, 1);
+        esp_mqtt_client_subscribe(s_cliente, s_topico_bloque, 0);
         char buf[192];
         if (json_armar_estado(buf, sizeof(buf), true, s_fw, s_cal,
                               red_wifi_rssi(), cola_horas_pendientes(), cola_horas_descartadas()) > 0) {
@@ -84,7 +91,8 @@ static void manejar_evento(void *arg, esp_event_base_t base, int32_t id, void *d
         ESP_LOGW(TAG, "Desconectado del broker MQTT (la adquisición sigue en flash)");
         break;
     case MQTT_EVENT_DATA:
-        manejar_mensaje(ev->topic, ev->topic_len, ev->data, ev->data_len);
+        // Un mensaje más grande que el buffer llega partido: no se procesa a medias.
+        if (ev->data_len == ev->total_data_len) manejar_mensaje(ev->topic, ev->topic_len, ev->data, ev->data_len);
         break;
     default:
         break;
@@ -112,6 +120,11 @@ bool cliente_mqtt_iniciar(
     snprintf(s_topico_acuse, sizeof(s_topico_acuse), "microalgas/%s/%s/acuse", punto, mac_hex);
     snprintf(s_topico_orden, sizeof(s_topico_orden), "microalgas/%s/%s/orden", punto, mac_hex);
 
+    snprintf(s_topico_bloque, sizeof(s_topico_bloque), "microalgas/%s/%s/bloque", punto, mac_hex);
+    for (int i = 0; i < CANALES_EXTRA; i++) {
+        snprintf(s_topico_extra[i], sizeof(s_topico_extra[i]), "microalgas/%s/%s/%s", punto, mac_hex, NOMBRES_EXTRA[i]);
+    }
+
     static const char *LWT_MSG = "{\"conectado\":false,\"motivo\":\"last_will\"}";
     static char client_id[40];
     snprintf(client_id, sizeof(client_id), "esp32-%s", mac_hex);
@@ -137,6 +150,11 @@ bool cliente_mqtt_iniciar(
             .reconnect_timeout_ms = 5000,
             .timeout_ms = 5000,
         },
+        .buffer = {
+            .size = ACTUALIZACION_TAM_BLOQUE + 512,
+            .out_size = 1536,
+        },
+        .task.stack_size = 8192,
     };
 
     s_cliente = esp_mqtt_client_init(&cfg);
@@ -175,4 +193,16 @@ void cliente_mqtt_publicar_estado(const char *json)
     if (s_cliente && s_conectado && json) {
         esp_mqtt_client_publish(s_cliente, s_topico_estado, json, 0, 1, 1);
     }
+}
+
+void cliente_mqtt_publicar(canal_extra_t canal, const char *json, int qos, int retener)
+{
+    if (s_cliente && s_conectado && json && canal < CANALES_EXTRA) {
+        esp_mqtt_client_publish(s_cliente, s_topico_extra[canal], json, 0, qos, retener);
+    }
+}
+
+void cliente_mqtt_poner_calibracion(const char *id)
+{
+    snprintf(s_cal, sizeof(s_cal), "%s", id);
 }

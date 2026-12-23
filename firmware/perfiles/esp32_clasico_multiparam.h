@@ -7,9 +7,8 @@
 
 #define PERFIL_NOMBRE               "esp32_clasico_multiparam"
 #define PERFIL_TIPO_NODO            "multiparametro"
-#define PERFIL_VERSION_FW           "2.0.0"
+#define PERFIL_VERSION_FW           "2.2.0"
 #define PERFIL_ID_CALIBRACION       "mp-sin-calibrar"
-#define PERFIL_CONTEXTO_DEFECTO     "prueba_en_seco"
 #define PERFIL_ESTADO_SONDA_DEFECTO "sin_definir"
 
 // Sensor activo (1 = habilitado, 0 = deshabilitado)
@@ -30,7 +29,7 @@
 #define MODBUS_REINTENTOS           3
 #define MODBUS_PAUSA_REINTENTO_MS   300
 
-// Frecuencia de muestreo (ms). 60000 ms = 1 lectura por minuto.
+// Frecuencia de fábrica (ms); se cambia desde el panel. 60000 ms = 1 lectura por minuto.
 #define INTERVALO_MUESTREO_MS       60000U
 
 #endif

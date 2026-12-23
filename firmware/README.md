@@ -54,3 +54,14 @@ La regla está en `comun/selector_broker.c` (con pruebas en `pruebas/probar_sele
 > `cd firmware && idf.py -B build_mp -DSDKCONFIG=build_mp/sdkconfig -DPERFIL=esp32_clasico_multiparam set-target esp32 && idf.py -B build_mp -DSDKCONFIG=build_mp/sdkconfig -DPERFIL=esp32_clasico_multiparam build`
 >
 > Nota: en `08D1F9261810` usa `--baud 115200` (el sector `0x47000` hace timeout a `460800`/`230400` por CP210x).
+
+## Ajustes en el nodo y actualización por Wi-Fi (desde 2.2.0)
+
+- **Calibraciones e intervalo** se guardan en la NVS del ESP32 y se cambian desde el panel (ver [docs/CALIBRACION.md](../docs/CALIBRACION.md)). Los `CAL_*` del perfil son solo el punto de partida.
+- **Actualizar sin cable**, desde el servidor donde está el broker, con un `.bin` compilado para ese perfil y con las credenciales de ese nodo:
+  ```bash
+  .venv/bin/python -m servidor.actualizar_nodo <MAC> <archivo.bin>
+  ```
+  El nodo recibe el archivo por MQTT, comprueba su SHA-256 y reinicia. Si la versión nueva no logra conectarse al servidor en 10 minutos, vuelve sola a la anterior. Hay que subir `PERFIL_VERSION_FW` en cada versión.
+- **Por USB** (`scripts/grabar_esp32.sh`): respalda antes de escribir y nunca borra la NVS, así que se conservan las calibraciones y la identidad de Tailscale. La primera vez que se pasa a 2.2.0 tiene que ser por USB, porque cambian el arranque y las particiones.
+- El `.bin` contiene las claves de Wi-Fi y MQTT: no se sube a GitHub ni se comparte.

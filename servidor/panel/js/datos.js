@@ -31,7 +31,7 @@
     const lista = devices.map(d => {
       const st = M.status(d, pasado), m = d.ultima?.mediciones || {}, valor = k => M.esInvalida(m[k]) ? null : m[k].valor;
       const nombre = d.alias && d.alias !== d.nodo ? d.alias : 'Nodo ' + dos(d.num);
-      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), contexto: d.ultima?.contexto || d.contexto, falla: ['ph', 'temperatura'].filter(k => m[k] && M.esInvalida(m[k])), dudas: dudosas(m), otraMala: Object.keys(m).some(k => !CORTAS[k] && (m[k]?.calidad === 'sospechosa' || m[k]?.calidad === 'invalida')) };
+      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), contexto: d.calibrando ? 'calibracion' : d.ultima?.contexto || d.contexto, falla: ['ph', 'temperatura'].filter(k => m[k] && M.esInvalida(m[k])), dudas: dudosas(m), otraMala: Object.keys(m).some(k => !CORTAS[k] && (m[k]?.calidad === 'sospechosa' || m[k]?.calidad === 'invalida')) };
     });
     const vivos = lista.filter(q => q.st.state === 'ok' || q.st.state === 'late'), comparables = vivos.filter(q => comparable(q.contexto) && q.ph != null && !q.dudas.includes('ph'));
     const hayGrupo = comparables.length >= MINIMO_PARA_COMPARAR, medio = hayGrupo ? mediana(comparables.map(q => q.ph)) : null;
@@ -43,6 +43,7 @@
     const hace = q.edad == null ? '' : M.ageText(q.edad);
     if (q.st.state === 'waiting') return { e: 'sin', mal: true, energia: 0.1, corto: 'Sin señal', frase: 'Todavía no envía su primera medición' };
     if (q.st.state === 'stale') return { e: 'sin', mal: true, energia: 0.1, corto: 'Sin señal', frase: 'No responde hace ' + hace };
+    if (q.d.calibrando) return { e: 'ok', mal: false, energia: 1, corto: 'Calibrando', frase: 'Se está calibrando: lo que mide ahora no se guarda' };
     if (q.falla.length) {
       const que = q.falla.length > 1 ? 'el pH ni la temperatura' : q.falla[0] === 'ph' ? 'el pH' : 'la temperatura';
       return { e: 'tarde', mal: true, energia: 0.45, corto: 'No pudo medir ' + que, frase: 'Conviene revisar la sonda' };

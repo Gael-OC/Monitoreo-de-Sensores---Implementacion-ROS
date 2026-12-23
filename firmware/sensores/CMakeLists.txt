@@ -12,4 +12,5 @@ idf_component_register(
         comun
         esp_adc
         driver
+        nvs_flash
 )

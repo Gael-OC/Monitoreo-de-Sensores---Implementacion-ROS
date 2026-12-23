@@ -9,9 +9,8 @@
 
 #define PERFIL_NOMBRE               "esp32_s3_analogico"
 #define PERFIL_TIPO_NODO            "analogico"
-#define PERFIL_VERSION_FW           "2.1.0"
+#define PERFIL_VERSION_FW           "2.2.0"
 #define PERFIL_ID_CALIBRACION       "s3-sin-calibrar"
-#define PERFIL_CONTEXTO_DEFECTO     "prueba_en_seco"
 #define PERFIL_ESTADO_SONDA_DEFECTO "sin_definir"
 
 // Respaldo por Tailscale si el broker de la red local no responde.
@@ -38,15 +37,14 @@
 #define ADS1115_CANAL_TEMP          0    // A0
 #define ADS1115_CANAL_PH            1    // A1
 
-// Calibración inicial (REEMPLAZAR tras revisar tensión real y calibrar con buffers)
+// Valores de fábrica. La calibración real se hace desde el panel y se guarda en el ESP32.
 #define CAL_FACTOR_DIVISOR_TEMP     (5.0f / 3.3f)
 #define CAL_TEMP_PENDIENTE_C_POR_V  20.0f
 #define CAL_TEMP_OFFSET_C           (-20.7f)
 #define CAL_PH_PENDIENTE            0.003848f
 #define CAL_PH_INTERCEPTO           0.424346f
-#define CAL_MARCADA_CALIBRADA       0    // 0 = sin_calibrar, 1 = valida
 
-// Frecuencia de muestreo (ms). 60000 ms = 1 lectura por minuto.
+// Frecuencia de fábrica (ms); se cambia desde el panel. 60000 ms = 1 lectura por minuto.
 #define INTERVALO_MUESTREO_MS       60000U
 
 #endif

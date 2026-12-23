@@ -14,6 +14,11 @@
 typedef struct {
     const char *nombre;       // ej. "temperatura", "ph", "conductividad"
     const char *unidad;       // ej. "°C", "pH", "µS/cm"
+    const char *unidad_cruda; // lo que entrega el sensor antes de calibrar, ej. "mV"
+    float pendiente_fabrica;  // valor = pendiente × crudo + intercepto
+    float intercepto_fabrica;
+    float minimo;             // rango físico; se ignora si maximo <= minimo
+    float maximo;
 } metrica_meta_t;
 
 typedef struct {
@@ -21,6 +26,8 @@ typedef struct {
     bool tiene_valor;         // false cuando calidad == "invalida"
     const char *calidad;      // "valida", "sin_calibrar", "sospechosa", "invalida"
     const char *error;        // NULL o código como "MODBUS_SIN_RESPUESTA", "ADC_SATURADO"
+    float crudo;              // lectura del sensor sin calibrar
+    bool tiene_crudo;
 } medicion_t;
 
 typedef struct {

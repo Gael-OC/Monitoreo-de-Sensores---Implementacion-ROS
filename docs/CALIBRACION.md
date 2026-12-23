@@ -4,22 +4,41 @@ Los sensores sin calibrar o en pruebas en seco se registran con `contexto: "prue
 
 ```mermaid
 flowchart LR
-    A["1. Revisión eléctrica (multímetro)"] --> B["2. Calibración pH (4,01 / 6,86 / 9,18) y Temp"]
-    B --> C["3. Editar firmware/perfiles/*.h y grabar"]
+    A["1. Revisión eléctrica (multímetro)"] --> B["2. Panel: nodo → Calibrar"]
+    B --> C["3. El ESP32 guarda la calibración"]
     C --> D["4. Respaldar datos de prueba"]
-    D --> E["5. Limpiar pruebas y cambiar contexto a 'cultivo'"]
+    D --> E["5. Limpiar pruebas y cambiar Uso a 'En cultivo'"]
 ```
 
-## 1. Calibrar sondas de pH y temperatura (analógicos)
-1. Verificar con multímetro que el divisor de tensión nunca supere `3,3 V` en el pin del ESP32 (o del ADS1115).
-2. Sumergir la sonda de pH limpia en tres soluciones buffer conocidas (**4,01**, **6,86** y **9,18**), esperando estabilización en cada una.
-3. Anotar `diagnostico.ph_mv` (o el voltaje del multímetro) para cada buffer y calcular la recta `pH = pendiente × mV + intercepto` (revisar `R² >= 0,99`).
-4. Contrastar temperatura con termómetro de referencia y ajustar `CAL_TEMP_PENDIENTE_C_POR_V` y `CAL_TEMP_OFFSET_C`.
-5. Actualizar esos valores en el archivo `.h` del perfil (`firmware/perfiles/`), cambiar `CAL_MARCADA_CALIBRADA` a `1`, actualizar `PERFIL_ID_CALIBRACION` (ej. `ana-2027-01`) y volver a grabar con `./scripts/grabar_esp32.sh`.
+## 1. Calibrar desde el panel
 
-## 2. Contraste del multiparámetro (CWT-MS8-S)
-- Comparar pH, temperatura, conductividad y ORP en agua/buffers de referencia.
-- Recordar que **fuera del agua** el CWT-MS8-S reporta `conductividad = 0`, `salinidad = 0` y `tds = 0`.
+La calibración vive en la memoria de cada ESP32 (NVS), no en el firmware: **no hay que editar código ni grabar nada**. Sobrevive a cortes de luz y a las actualizaciones. Necesita firmware 2.2.0 o posterior.
+
+1. Antes de la primera vez, comprobar con multímetro que el divisor de tensión nunca supere `3,3 V` en el pin del ESP32 (o del ADS1115).
+2. En el panel: tocar el nodo → **Calibrar** → elegir la medida.
+3. Poner la sonda en la primera solución y esperar a que diga **Quieto: ya puedes capturar**. Tocar **Capturar** en la fila que corresponde.
+4. Enjuagar y repetir con las demás soluciones.
+5. Tocar **Guardar en el nodo** y esperar el mensaje verde: aparece solo cuando el propio ESP32 confirma que la guardó.
+6. Devolver la sonda a su lugar y recién entonces tocar **Terminar**.
+
+Mientras la ventana está abierta el nodo mide cada 2 segundos y esas muestras **no entran al historial**. Si se cierra el navegador o se corta la red, el nodo vuelve solo a medir normal en 3 minutos.
+
+| Medida | Referencias recomendadas | Con una sola |
+| --- | --- | --- |
+| pH | 4,01 · 6,86 · 9,18 (mínimo dos) | Corrige la diferencia, pero queda «sin calibrar» |
+| Temperatura | Termómetro de confianza; mejor en frío y en tibio | Corrige la diferencia |
+| Conductividad | 1413 y 12 880 µS/cm | Corrige la escala |
+| ORP y otras | Una solución conocida | Corrige la diferencia |
+
+Si las capturas no quedan en línea recta (soluciones vencidas, orden cambiado, sonda sucia), el panel lo avisa y la medida sigue como «sin calibrar» aunque se guarde.
+
+**Volver atrás:** en **Calibraciones anteriores** están las últimas de ese nodo y los valores de fábrica, cada una con **Volver a esta**.
+
+## 2. Cómo se guarda
+
+Cada medida usa una recta: `valor = pendiente × señal + intercepto`. La señal son milivoltios en los nodos analógicos y el valor que entrega la sonda en el multiparámetro CWT-MS8-S (que **fuera del agua** reporta conductividad, salinidad y TDS en 0).
+
+Los valores de fábrica (`CAL_*` en `firmware/perfiles/`) solo se usan mientras no haya una calibración guardada. El nodo publica lo que tiene en uso en `microalgas/<gateway>/<MAC>/ajustes`, y el panel conserva las capturas de cada calibración en la base de datos.
 
 ## 3. Estados de calidad en el sistema
 

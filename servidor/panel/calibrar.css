@@ -1,0 +1,55 @@
+/* Modo de calibración: una sola columna, con lo importante arriba y aire entre cada paso. */
+.calibrador { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: clamp(20px, 4vw, 40px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9d6cc transparent; }
+#calibrador-cuerpo { display: grid; gap: 24px; }
+.calibrador header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.calibrador header p { margin-top: 6px; }
+.calibrador .medidas { justify-content: flex-start; }
+.calibrador .situacion { margin-top: -8px; }
+
+.vivo { display: grid; grid-template-columns: minmax(170px, auto) 1fr; align-items: center; gap: 16px 28px; padding: 24px 28px; border-radius: 22px; background: #0b3324; color: #f2faf4; transition: background-color .4s ease; }
+.vivo > div { display: grid; gap: 4px; }
+.vivo small { font-size: 15px; font-weight: 400; color: #a9cbb6; }
+.vivo b { font-size: 52px; line-height: 1.05; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.vivo b small { font-size: 20px; letter-spacing: 0; }
+.vivo-curva { display: block; width: 100%; height: 64px; overflow: visible; }
+.vivo-curva path { fill: none; stroke: #55be82; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.vivo .lectura { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; color: inherit; }
+.vivo .lectura::before { content: ""; flex: none; width: 11px; height: 11px; border-radius: 50%; background: #e2c044; }
+.vivo[data-lectura=quieto] .lectura::before { background: #7dea9f; }
+.vivo[data-lectura=mal] { background: #74280a; }
+.vivo[data-lectura=mal] small { color: #f3c6ac; }
+.vivo[data-lectura=mal] .lectura::before { background: #ff9c60; }
+.vivo[data-lectura=esperando] { background: #2b332f; }
+.vivo[data-lectura=esperando] .lectura::before { background: #aeb8b0; }
+
+.pasos { display: grid; gap: 16px; }
+.pasos ol { display: grid; margin: 0; padding: 0; list-style: none; }
+.pasos .texto { justify-self: start; }
+.punto { display: grid; grid-template-columns: 36px minmax(150px, 1fr) minmax(140px, 1fr) auto; align-items: center; gap: 12px 20px; padding: 14px 0; border-top: 1px solid var(--linea); }
+.punto .paso { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--suave-papel); font-weight: 600; transition: background-color .25s ease, color .25s ease; }
+.punto[data-capturado] .paso { background: var(--verde); color: #fff; }
+.punto label, .punto .quedo { display: grid; gap: 6px; }
+.punto small { font-size: 15px; color: var(--gris); }
+.punto input { width: 100%; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid #c9d6cc; border-radius: 14px; background: #fff; font-weight: 600; }
+.punto input:focus-visible { outline: none; border-color: var(--verde); box-shadow: 0 0 0 4px rgba(85, 190, 130, .35); }
+.punto .acciones { display: flex; align-items: center; gap: 8px; }
+.quitar { width: 44px; height: 44px; border-radius: 50%; font-size: 22px; line-height: 1; color: var(--gris); }
+.quitar:hover { background: var(--suave-papel); color: var(--tinta); }
+
+.resultado { display: grid; gap: 14px; }
+.resultado .bien { padding: 14px 18px; border-radius: 14px; background: #dff5e5; color: #0b4d2c; font-weight: 600; animation: subir .3s var(--salida); }
+.resultado .ojo { padding: 14px 18px; border-radius: 14px; background: #fbf1cf; color: #5c4600; }
+.calibrador summary { width: fit-content; min-height: 44px; display: flex; align-items: center; color: var(--gris); cursor: pointer; }
+.anteriores { display: grid; margin: 0; padding: 0; list-style: none; }
+.anteriores li { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 64px; padding: 10px 0; border-top: 1px solid var(--linea); }
+.anteriores li > span:first-child { display: grid; gap: 4px; }
+.anteriores small { font-size: 15px; color: var(--gris); }
+.anteriores .en-uso { color: var(--gris); }
+
+@media (max-width: 640px) {
+  .calibrador header { flex-direction: column-reverse; gap: 16px; }
+  .vivo { grid-template-columns: 1fr; padding: 22px; }
+  .punto { grid-template-columns: 36px 1fr; }
+  .punto .quedo:empty { display: none; }
+  .punto .quedo, .punto .acciones { grid-column: 2; }
+}
