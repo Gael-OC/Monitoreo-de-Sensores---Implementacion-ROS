@@ -43,4 +43,4 @@ Para dejar la base de datos únicamente con muestras calibradas:
    .venv/bin/python -m servidor.mantenimiento reiniciar-pruebas --confirmar
    ```
 3. **Limpiar colecciones de prueba en MongoDB Atlas** (previa exportación JSON): vaciar `horas`, `horas_sin_fecha` y reiniciar `ultima_lectura`, conservando `lugares` y `equipos`.
-4. Desde el panel (`/nodos` → **Configurar**), cambiar `contexto` de cada estanque a **`En cultivo`**.
+4. Desde el panel (tocar el nodo → **Configurar**), cambiar **Uso** de cada estanque a **`En cultivo`**.

@@ -42,12 +42,12 @@
         const rest = devices.filter(d => !on.has(d._id)), places = [...new Set(rest.map(d => d.ubicacion || ''))].sort((a, b) => a.localeCompare(b, 'es'));
         for (const place of places) {
           const group = rest.filter(d => (d.ubicacion || '') === place).sort(byAttention);
-          out.push({ kind: 'head', text: (place || 'Sin ubicación') + ' · ' + group.length }, ...group.map(nodeItem));
+          out.push({ kind: 'head', text: (place || 'Sin edificio') + ' · ' + group.length }, ...group.map(nodeItem));
         }
       } else {
         const places = [...new Set(devices.map(d => d.ubicacion).filter(Boolean))].filter(p => words.every(w => plain(p).includes(w)));
         if (places.length) {
-          out.push({ kind: 'head', text: places.length === 1 ? 'Ubicación' : 'Ubicaciones' });
+          out.push({ kind: 'head', text: places.length === 1 ? 'Edificio' : 'Edificios' });
           for (const place of places) out.push({ kind: 'place', place, nodes: devices.filter(d => d.ubicacion === place), states, on });
         }
         const found = devices.filter(d => matches(d, states.get(d._id), words)).sort(byAttention);
@@ -82,7 +82,7 @@
       const count = M.counts(item.nodes.map(d => item.states.get(d._id)));
       const inside = item.nodes.filter(d => item.on.has(d._id)).length, missing = item.nodes.length - inside;
       const parts = [item.nodes.length + (item.nodes.length === 1 ? ' nodo' : ' nodos')];
-      if (inside) parts.push(inside + ' ya ' + (options.max === M.MAX_SHOWN ? 'en pantalla' : 'en el gráfico'));
+      if (inside) parts.push(inside + ' ya ' + 'en el gráfico');
       parts.push(count.stale || count.late ? [count.stale && count.stale + ' sin datos', count.late && count.late + (count.late === 1 ? ' atrasado' : ' atrasados')].filter(Boolean).join(' · ') : 'sin alertas');
       const all = !missing, adds = Math.min(missing, room());
       return { text: parts.join(' · '), all, adds, action: all ? 'Quitar ' + (inside === 1 ? 'el nodo' : 'los ' + inside) : adds ? 'Añadir ' + (adds === missing ? (missing === item.nodes.length ? 'los ' + missing : 'los ' + missing + ' restantes') : adds + ' de ' + missing) : 'Sin lugar' };
@@ -130,7 +130,7 @@
         const texts = M.el('span', 'finder-texts');
         texts.append(highlight(M.name(d), words), sub);
         const end = M.el('span', 'finder-end');
-        if (it.on) end.append(M.el('span', 'finder-on', options.max === M.MAX_SHOWN ? 'En pantalla' : 'En el gráfico'));
+        if (it.on) end.append(M.el('span', 'finder-on', 'En el gráfico'));
         const key = M.el('kbd', 'finder-enter', it.on ? '↵ quitar' : disabled ? 'lleno' : '↵ añadir');
         end.append(key);
         const ph = M.el('span', 'finder-ph');
@@ -187,7 +187,7 @@
       const it = items[active];
       const parts = [M.el('span', 'eyebrow', 'VISTA PREVIA')];
       if (!it || (it.kind !== 'node' && it.kind !== 'place')) {
-        parts.push(M.el('p', 'pv-empty', options.devices().length ? 'Mueve las flechas o pasa el mouse sobre un nodo para revisarlo antes de añadirlo.' : 'Esperando el primer módulo.'));
+        parts.push(M.el('p', 'pv-empty', options.devices().length ? 'Mueve las flechas o pasa el mouse sobre un nodo para revisarlo antes de añadirlo.' : 'Esperando el primer nodo.'));
         preview.replaceChildren(...parts);
         return;
       }

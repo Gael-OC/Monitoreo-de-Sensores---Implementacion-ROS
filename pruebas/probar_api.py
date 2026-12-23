@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -45,6 +46,10 @@ class PruebasAPI(unittest.TestCase):
             r = cliente.get(ruta_html)
             self.assertEqual(r.status_code, 200)
             self.assertIn('Content-Security-Policy', r.headers)
+            # Cada estilo, script o imagen que pide la página existe, y nada va en línea (lo bloquearía la CSP)
+            for recurso in re.findall(r'(?:src|href)="(/panel/[^"]+)"', r.text):
+                self.assertEqual(cliente.get(recurso).status_code, 200, recurso)
+            self.assertNotRegex(r.text, r'<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)')
 
         r_nodos = cliente.get('/api/v1/nodos')
         self.assertEqual(r_nodos.status_code, 200)

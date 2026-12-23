@@ -1,37 +1,25 @@
 <!doctype html>
-<html lang="es" class="pared-root">
+<html lang="es" class="pared-raiz">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Microalgas · Modo pared</title>
 <link rel="stylesheet" href="/panel/style.css">
+<link rel="stylesheet" href="/panel/pared.css">
 <script defer src="/panel/js/comun.js"></script>
+<script defer src="/panel/js/dibujos.js"></script>
+<script defer src="/panel/js/datos.js"></script>
 <script defer src="/panel/js/pared.js"></script>
 </head>
-<body class="pared">
-<div class="wall">
-  <header class="wall-top">
-    <div class="wall-brand">
-      <a class="wall-back" href="/" aria-label="Volver al panel" title="Volver al panel">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-      </a>
-      <strong>MICROALGAS</strong><span class="wall-live"><span class="live-dot" aria-hidden="true"></span>EN VIVO</span></div>
-    <span id="clock" class="wall-clock">--:--:--</span>
-    <div class="wall-right"><strong id="wall-connection" role="status">Conectando…</strong><span id="wall-date"></span></div>
-  </header>
-  <main class="wall-main">
-    <section class="wall-hero" aria-labelledby="wall-count">
-      <p id="wall-scope" class="wall-scope"></p>
-      <div id="wall-art" class="wall-art" role="img" aria-label="Microalga animada"><pre id="alga" class="ascii" aria-hidden="true"></pre></div>
-      <div class="wall-hero-foot"><h1 id="wall-count">Conectando…</h1>
-        <div class="wall-alert-col"><p id="wall-alerts" class="wall-alerts"></p><p id="wall-off" class="wall-off" hidden><span>FUERA DE PANTALLA</span><span id="wall-off-text"></span></p></div></div>
-    </section>
-    <div id="tiles" class="wall-tiles"></div>
-  </main>
-  <section class="wall-beat" aria-labelledby="beat-title">
-    <div class="wall-beat-head"><h2 id="beat-title">LATIDO DE SEÑALES · ÚLTIMOS 5 MIN</h2><span>Cada pico es una lectura recibida (como máximo una por minuto) · los tramos planos son minutos sin señal</span></div>
-    <div id="beats" role="img" aria-label="Lecturas recibidas en los últimos 5 minutos"></div>
-  </section>
-</div>
+<body>
+<main id="pared" class="pared" data-cielo="bosque">
+  <div id="pared-arte" class="p-arte" aria-hidden="true"></div>
+  <div id="pared-escena" class="p-escena"></div>
+  <footer class="p-pie">
+    <nav id="pared-pasos" class="p-pasos" aria-label="Elegir qué ver"></nav>
+    <a class="p-volver" href="/">Volver al panel</a>
+  </footer>
+  <p id="sin-panel" class="sin-panel" role="status" hidden></p>
+</main>
 </body>
 </html>

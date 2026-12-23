@@ -67,13 +67,21 @@ flowchart TD
 
 | Archivo | Qué muestra |
 | --- | --- |
-| `index.html` + `js/app.js` | **En vivo:** microalga ASCII animada, tarjetas rápidas, topología SVG `Red de sensores`, escala vertical `pH entre nodos` y terminal `Señales entrantes`. |
-| `nodos.html` + `js/app.js` | **Nodos:** tarjeta detallada por equipo, anillo de próxima señal, gráficos de 24 h, RSSI/cola, `ADC_SATURADO`, botón `Medir` y editor (`alias`, `ubicacion`, `contexto`, intervalo). |
-| `historial.html` + `js/app.js` | **Historial:** compara hasta 4 nodos en gráficos SVG con banda mín–máx, tabla horaria o por minuto (últimos 7 días en gateway) y descarga CSV. |
-| `pared.html` + `js/pared.js` | **Modo pared:** vista oscura de alto contraste para monitor portátil o TV con reloj, alertas y latido ASCII de los últimos 5 min. |
-| `js/comun.js` | Helpers compartidos, traducción de estados/contextos, cálculo de frescura y dibujo ASCII. |
-| `js/buscador.js` | Buscador rápido (`Ctrl K` / `⌘K` o `/`) con vista previa de tendencia de 24 h. |
-| `style.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni scripts en línea (compatible con CSP estricto). |
+| `index.html` + `js/app.js` | Una sola página, con la pantalla partida en dos mitades: a la izquierda lo que se mira (dibujo ASCII y resumen) y a la derecha el detalle. Vistas: **General** (`/`), **Edificios** (`/?edificio=`), **Nodo** (`/?nodo=`, con resumen por hora, `Medir ahora`, `Configurar` y datos del equipo) y **Por hora** (`/?vista=hora`). `/nodos` abre la misma página. |
+| `js/comparar.js` | **Comparar** (`/?vista=comparar`): de 1 a todos los nodos, un panel de color por nodo. |
+| `historial.html` + `js/historial.js` | **Historial:** hasta 4 nodos en gráficos SVG con banda mín–máx, tabla horaria o por minuto (últimos 7 días en gateway) y descarga CSV. |
+| `pared.html` + `js/pared.js` | **Modo pared:** recorre solo General, cada edificio y las últimas 24 horas. |
+| `js/datos.js` | Estado de cada nodo, agrupación por edificio, promedios por hora y trazado de las curvas. |
+| `js/dibujos.js` | Dibujos ASCII animados. Baja el ritmo solo si el equipo es lento y se detiene con la pestaña oculta. |
+| `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, textos y paso automático al modo pared. |
+| `js/buscador.js` | Buscador rápido del Historial (`Ctrl K` / `⌘K` o `/`) con vista previa de tendencia de 24 h. |
+| `style.css`, `panel.css`, `historial.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). |
+
+**Edificio** es el campo `ubicacion` de cada nodo: los que tienen el mismo texto se muestran juntos.
+
+**pH lejos del resto:** el panel marca un nodo cuando su pH se aparta más de 0,6 de la mediana de los demás (`LEJOS_PH` en `js/datos.js`) y hay al menos 3 nodos comparables. Es una ayuda visual: no envía avisos.
+
+**Modo pared:** se abre desde el enlace o solo, tras 3 minutos sin tocar nada (`MINUTOS_REPOSO` en `js/comun.js`; no en pantallas de menos de 820 px). Cambia de escena cada 14 s. Al mover el mouse vuelve a General y se queda quieto; se puede elegir una escena abajo o con las flechas, y el recorrido sigue tras 1 minuto sin movimiento. `Esc` o **Volver al panel** regresan al panel.
 
 ## 3. Cómo funciona el firmware (`firmware/`)
 

@@ -1,0 +1,69 @@
+'use strict';
+// Vista Comparar: de 1 a todos los nodos, cada uno en su propio panel de color.
+// El tamaño de los dibujos y la cantidad de columnas dependen de cuántos se eligieron.
+(function () {
+  const M = window.Monitor, D = window.Datos, A = window.Dibujos, { h } = M, { num } = D;
+
+  // Alto real del encabezado y de la barra para elegir: el dibujo ocupa lo que queda entre ellos.
+  let ocupado = 303;
+  function medir() {
+    const alto = [...document.querySelectorAll('.comparar-cabeza, .elegir')].reduce((a, n) => a + n.offsetHeight, 0), cambio = alto > 0 && alto !== ocupado;
+    if (cambio) ocupado = alto;
+    return cambio;
+  }
+
+  function medidas(cuantos) {
+    const escala = +getComputedStyle(document.documentElement).getPropertyValue('--escala') || 1, W = window.innerWidth / escala, alto = window.innerHeight / escala, chico = W < 640, K = Math.max(1, cuantos);
+    const modo = K <= 4 ? 'pocos' : K <= 14 && !chico ? 'medio' : 'todos';
+    const columnas = chico ? (K <= 4 ? 1 : 2) : modo === 'pocos' ? K : modo === 'medio' ? Math.ceil(K / 2) : 7;
+    const libres = Math.floor((alto - ocupado - (K <= 2 ? 236 : 312)) / (K <= 2 ? 10.8 : 10.1));
+    const filas = chico ? (K <= 4 ? 24 : 12) : modo === 'pocos' ? Math.max(12, Math.min(K <= 2 ? 40 : K === 3 ? 32 : 26, libres)) : modo === 'medio' ? 11 : 8;
+    return { K, W, chico, modo, columnas, filas };
+  }
+
+  function titulo(qs) {
+    if (!qs.length) return 'Elige los nodos que quieres comparar';
+    if (qs.length === 1) return qs[0].nombre + '. Elige otro para compararlo';
+    if (qs.length === 2) return D.compararDos(qs);
+    const mal = qs.filter(q => q.mal).length;
+    return qs.length + ' nodos elegidos' + (mal ? ', ' + mal + ' por revisar' : ', todos bien');
+  }
+
+  function panel(q, m, par, serie, lp, lt) {
+    const { especie, curvita, aNodo } = window.Panel, corto = m.K > 10 || (m.K === 4 && m.W < 1280 && !m.chico) ? q.corto.replace(' que el resto', '') : q.corto;
+    return h('article.lado', { 'data-estado': q.e, 'data-par': par, 'data-clave': q.clave },
+      h('div.lado-cuerpo', null, h('div.lado-arte', { 'data-clave': m.filas }, A.arte('arte-lado', t => especie(q)(t + q.d.num * 3, m.filas * 2, m.filas, q.energia, true))),
+      h('div.lado-pie', null,
+        h('a.lado-nombre', aNodo(q), h('b', null, q.nombre), h('span', null, corto), m.modo === 'pocos' && !q.edificio.sinNombre && h('small', null, q.edificio.nombre)),
+        h('div.lado-medidas', null, [['ph', 'pH', 'pH', lp], ['temp', 'grados', '°C', lt]].map(([c, largo, u, l]) => h('span', null,
+          h('span.lado-numero', null, num(q[c]), m.modo !== 'pocos' && h('small', null, u)),
+          m.modo === 'pocos' && h('small', null, largo),
+          m.modo !== 'todos' && curvita(serie(q, c), l, (c === 'ph' ? 'pH' : 'Temperatura') + ' en las últimas 24 horas')))))));
+  }
+
+  window.VistaComparar = function ({ lista, eds, tab }) {
+    const P = window.Panel, qs = P.elegidos().map(clave => lista.find(q => q.clave === clave)).filter(Boolean), claves = qs.map(q => q.clave), m = medidas(qs.length), junto = m.W < 820;
+    const serie = (q, c) => D.reves(tab.de(q)).map(x => x[c]), lim = (c, minimo) => D.limites(qs.flatMap(q => serie(q, c)), minimo), lp = lim('ph', 0.4), lt = lim('temp', 1.5);
+    const poner = sel => P.ir({ sel });
+    let sanos = 0;
+    return h('div.comparar', { 'data-cielo': 'bosque', 'data-modo': m.modo, 'data-cuantos': qs.length <= 4 ? qs.length : 'mas' },
+      h('div.comparar-cabeza', null, h('header.cabecera', null, P.navegacion(), P.alLado()), h('h1', { 'data-clave': claves.join() }, titulo(qs))),
+      h('main.lados', { estilo: { '--columnas': qs.length ? m.columnas : 1 } },
+        qs.length ? qs.map(q => panel(q, m, q.e === 'ok' && sanos++ % 2 === 1, serie, lp, lt))
+          : h('div.lados-vacio', { 'data-clave': 'vacio' }, A.arte('gran', t => A.cuarteto(t, 88, 44, 1, true)), h('span', null, 'Toca los números de ' + (junto ? 'arriba' : 'abajo') + ', los que quieras'))),
+      h('nav.elegir', { 'aria-label': 'Elegir nodos' },
+        h('div.elegir-ayuda', null,
+          h('span', null, h('b', null, qs.length ? 'Llevas ' + qs.length + ' de ' + lista.length + '.' : 'Todavía no eliges ninguno.'), ' Toca un número para agregarlo o quitarlo.' + (eds.length > 1 ? ' Con una letra eliges el edificio completo.' : '')),
+          h('span.pastillas', null, qs.length < lista.length && h('button.pastilla', { onclick: () => poner(lista.map(q => q.clave)) }, lista.length > 1 ? 'Elegir los ' + lista.length : 'Elegir el nodo'), qs.length > 0 && h('button.pastilla', { onclick: () => poner([]) }, 'Quitar todos'))),
+        h('div.elegir-grupos', null, eds.map(b => {
+          const suyos = b.nodos.map(q => q.clave), entero = suyos.every(c => claves.includes(c));
+          return h('div.elegir-grupo', { role: 'group', 'aria-label': b.nombre },
+            eds.length > 1 && h('button.letra', { 'aria-pressed': String(entero), 'aria-label': (entero ? 'Quitar' : 'Agregar') + ' todo ' + b.nombre, title: b.nombre, onclick: () => poner(entero ? claves.filter(c => !suyos.includes(c)) : claves.concat(suyos.filter(c => !claves.includes(c)))) }, b.letra),
+            b.nodos.map(q => {
+              const si = claves.includes(q.clave);
+              return h('button.numero-nodo' + (q.conNumero ? '' : '.con-nombre'), { 'aria-pressed': String(si), 'data-estado': q.e, 'aria-label': q.nombre + '. ' + q.corto, title: q.nombre, onclick: () => poner(si ? claves.filter(c => c !== q.clave) : claves.concat(q.clave)) }, q.conNumero ? q.id : q.nombre);
+            }));
+        }))));
+  };
+  window.VistaComparar.medir = medir;
+})();

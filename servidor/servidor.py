@@ -217,12 +217,9 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         return filas
 
     @app.get('/')
-    def pagina_vivo():
+    @app.get('/nodos')  # Dirección antigua: los nodos ahora viven en la página principal.
+    def pagina_principal():
         return FileResponse(CARPETA_PANEL / 'index.html')
-
-    @app.get('/nodos')
-    def pagina_nodos():
-        return FileResponse(CARPETA_PANEL / 'nodos.html')
 
     @app.get('/historial')
     def pagina_historial():

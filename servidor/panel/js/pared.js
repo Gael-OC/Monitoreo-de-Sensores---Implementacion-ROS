@@ -1,225 +1,139 @@
 'use strict';
-// Modo pared para monitor portátil o televisor del laboratorio.
-const M = window.Monitor;
+// Modo pared: recorre solo la vista general, cada edificio y las últimas 24 horas.
+// Al mover el mouse vuelve suavemente a la general y espera; se puede elegir una escena abajo o con
+// las flechas. Tras un minuto sin tocar nada retoma el recorrido. Esc o el botón vuelven al panel.
+// Con ?nodos=ID,ID muestra solo esos nodos.
+const M = window.Monitor, D = window.Datos, A = window.Dibujos;
+const { h } = M, { num, enPunto } = D;
 const $ = id => document.getElementById(id);
-const reduce = M.reducedMotion();
-const BEAT_WINDOW = 300, MAX_TILES = 6, PAGE_SECONDS = 15;
-const dateFormat = new Intl.DateTimeFormat('es-CL', { timeZone: M.TZ, weekday: 'long', day: 'numeric', month: 'long' });
-const pinned = (() => {
-  const value = new URLSearchParams(location.search).get('nodos');
-  return value ? new Set(value.split(',').map(s => s.trim()).filter(Boolean)) : null;
-})();
-let shownIds = M.loadShown(), page = 0;
+const ESCENA = 14000, ESPERA = 60000, FUNDIDO = 420, POCOS = 4;
+const fijos = (new URLSearchParams(location.search).get('nodos') || '').split(',').map(s => s.trim()).filter(Boolean);
 
-let devices = [], fetchedAt = performance.now(), serverOffset = 0, initialized = false, modoServidor = 'gateway', gatewayLocal = '';
-let algaSize = { cols: 92, rows: 44 }, beatWidth = 200;
-const seen = new Map(), arrivals = new Map(), beats = new Map(), tiles = new Map(), beatRows = new Map();
+let nodos = [], recibidos = null, llegada = 0, sinPanel = null, actual = 'general', desde = Date.now(), quietoHasta = 0, cambiando = null, punto = null;
 
-const elapsed = () => (performance.now() - fetchedAt) / 1000;
-const serverNow = () => Date.now() + serverOffset;
-function shown() {
-  return pinned ? devices.filter(d => pinned.has(d.nodo) || pinned.has(d._id) || pinned.has(d.alias)).slice(0, M.MAX_SHOWN) : M.onScreen(devices, shownIds);
-}
-const pages = () => Math.max(1, Math.ceil(shown().length / MAX_TILES));
-function onPage() {
-  if (page >= pages()) page = 0;
-  return shown().slice(page * MAX_TILES, (page + 1) * MAX_TILES);
+const vivo = (q, c) => q.e === 'sin' ? null : q[c];
+const linea = (d, clase) => h('svg:path.' + clase, { d, 'vector-effect': 'non-scaling-stroke' });
+const especie = q => A.ESPECIES[q.edificio.especie % A.ESPECIES.length];
+const arteDe = (q, clase, filas) => A.arte(clase, t => especie(q)(t + q.d.num * 3, filas * 2, filas, q.energia, true));
+
+function leer() {
+  const suyos = fijos.length ? nodos.filter(d => fijos.some(f => f === d._id || f === d.nodo || f === d.alias)) : nodos;
+  const lista = D.leer(suyos, (performance.now() - llegada) / 1000), eds = D.edificios(lista);
+  // Un solo grupo sin nombre es lo mismo que la general: no necesita escena propia.
+  const escenas = [{ clave: 'general', nombre: 'General' }, ...(eds.length > 1 || eds[0] && !eds[0].sinNombre ? eds.map((b, i) => ({ clave: 'edificio-' + b.clave, nombre: i ? b.letra : b.nombre, largo: b.nombre, edificio: b })) : []), { clave: 'horas', nombre: '24 horas' }];
+  return { lista, eds, escenas, tab: D.tabla(lista, 0) };
 }
 
-async function refresh() {
-  try {
-    const data = await M.json('/api/v1/nodos');
-    fetchedAt = performance.now();
-    modoServidor = data.modo_servidor || 'gateway';
-    gatewayLocal = data.gateway_id || '';
-    for (const d of data.nodos) {
-      const at = d.ultima?.recibido_en;
-      if (!at) continue;
-      serverOffset = Date.parse(at) + d.edad_segundos * 1000 - Date.now();
-      if (seen.get(d._id) === at) continue;
-      if (initialized) arrivals.set(d._id, performance.now());
-      seen.set(d._id, at);
-      beats.set(d._id, [...new Set((beats.get(d._id) || []).concat(Date.parse(at)))]);
-    }
-    devices = data.nodos;
-    if (!initialized) loadBeats().then(tick);
-    initialized = true;
-    const link = M.central(data);
-    $('wall-connection').textContent = link.text;
-    $('wall-connection').title = link.title;
-    renderTiles();
-    tick();
-  } catch (e) {
-    $('wall-connection').textContent = 'Sin conexión con el panel';
+const nodoPared = (q, clase, filas) => h('div.p-nodo', { 'data-estado': q.e }, arteDe(q, clase, filas), h('span.p-datos', null, h('span', null, h('small', null, q.conNumero ? q.id : q.nombre), h('b', null, num(vivo(q, 'ph')))), h('small', null, q.e === 'sin' ? 'Sin señal' : num(q.temp) + ' °C')));
+
+function general({ lista, eds }) {
+  const bien = lista.filter(q => !q.mal).length, renglones = eds.reduce((n, b) => n + Math.ceil(b.nodos.length / 5), 0);
+  return {
+    arte: t => A.esfera(t, 136, 68, 1, true), tamano: 'borde',
+    titulo: bien === lista.length ? (lista.length === 1 ? 'El nodo está bien' : 'Los ' + lista.length + ' nodos están bien') : bien + ' de ' + lista.length + (lista.length === 1 ? ' nodo' : ' nodos') + (bien === 1 ? ' está bien' : ' están bien'),
+    cuerpo: lista.length <= POCOS
+      ? h('div.p-pocos', { 'data-cuantos': lista.length }, lista.map(q => h('div.p-fila', { 'data-estado': q.e }, arteDe(q, 'p-arte-fila', 11), h('div.p-fila-datos', null, h('div', null, h('b', null, q.nombre), h('span', null, q.corto)), h('div.p-fila-numeros', null, h('span', null, num(vivo(q, 'ph')), h('small', null, 'pH')), h('span', null, num(vivo(q, 'temp')), h('small', null, '°C')))))))
+      : h('div.p-bloques', { estilo: { '--escala': Math.min(1.15, 4 / renglones).toFixed(3) } }, eds.map(b => { const v = D.conSenal(b.nodos); return h('div.p-bloque', null, h('div.p-edificio', null, h('b', null, b.nombre), h('span', null, 'pH ' + num(D.prom(v.map(q => q.ph)))), h('span', null, num(D.prom(v.map(q => q.temp))) + ' °C')), h('div.p-nodos', null, b.nodos.map(q => nodoPared(q, 'p-arte-mini', 10)))); })),
+  };
+}
+
+function edificio(b, { tab }) {
+  const v = D.conSenal(b.nodos), malos = b.nodos.filter(q => q.mal), n = b.nodos.length;
+  const relieves = [['pH en 24 horas', 'ph', ''], ['Temperatura', 'temp', ' °C']].map(([nombre, c, u]) => ({ nombre, u, s: Array.from({ length: 24 }, (_, a) => tab.promedio(b.nodos, 23 - a, c)) }));
+  return {
+    arte: t => A.ESPECIES[b.especie % A.ESPECIES.length](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre,
+    sub: malos.length ? malos.slice(0, 2).map(q => q.nombre + ': ' + D.enMinuscula(q.corto)).join('. ') : n === 1 ? 'Su nodo está bien' : 'Los ' + n + ' nodos están bien',
+    cuerpo: h('div.p-escena-edificio', null,
+      h('div.p-numeros', null, h('span', null, num(D.prom(v.map(q => q.ph))), h('small', null, 'pH')), h('span', null, num(D.prom(v.map(q => q.temp))), h('small', null, '°C'))),
+      h('div.p-nodos.p-nodos-grandes', { estilo: { '--por-fila': Math.min(5, Math.max(3, n)) } }, b.nodos.slice(0, 10).map(q => nodoPared(q, n > 5 ? 'p-arte-mini' : 'p-arte-medio', n > 5 ? 10 : 11))),
+      h('div.p-relieves', null, relieves.map(r => { const s = D.ok(r.s); return h('div', null, h('span', null, h('b', null, r.nombre), h('small', null, s.length ? 'de ' + num(Math.min(...s)) + ' a ' + num(Math.max(...s)) + r.u : 'Sin datos')), s.length ? A.arte('p-arte-relieve', t => A.relieve(r.s, t, 60, 9)) : null); }))),
+  };
+}
+
+function horas({ lista, tab }) {
+  const deDia = D.esDeDia(Date.now()), vivos = D.conSenal(lista), eje = tab.de(lista[0]);
+  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.prom(vivos.map(q => q[c])), ...D.curvasDia(tab, lista, lista, c, m) })), aparte = curvas[0].aparte;
+  return {
+    cielo: deDia ? 'lima' : 'oceano', arte: t => (deDia ? A.sol : A.luna)(t, 128, 64, 1, !deDia), tamano: 'sol', titulo: 'Las últimas 24 horas',
+    cuerpo: h('div.p-horas', null, curvas.map(g => h('div.p-curva', null,
+      h('div.p-curva-cabeza', null, h('h2', null, g.nombre), h('span', null, num(g.v), h('small', null, g.u))),
+      h('div.p-curva-cuerpo', null, h('div.p-escala', null, h('span', null, g.vacio ? '' : num(g.hi)), h('span', null, g.vacio ? '' : num(g.lo))),
+        h('div.p-lienzo', null, g.vacio ? h('p', null, 'Sin datos todavía') : h('svg:svg.curva', { viewBox: '0 0 240 100', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.nombre + ' de todos los nodos en las últimas 24 horas' }, h('svg:path.franja', { d: g.franja }), linea(g.linea, 'linea'), linea(g.suelto, 'suelto')),
+          g.aparte.length > 0 && h('span.nombre-suelto', { estilo: { top: g.altoSuelto } }, g.aparte[0].nombre))))),
+      h('div.p-pie-horas', null, h('div.eje', null, [23, 18, 12, 6, 0].map(k => h('span', { estilo: k ? { left: (23 - k) / 24 * 100 + '%' } : { right: '0' } }, k ? enPunto(eje[k].t) : 'Ahora'))),
+        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], lista.length > 1 && ['franja', aparte.length ? 'Los demás nodos' : 'Todos los nodos'], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + ', lejos del resto']].filter(Boolean).map(([c, t]) => h('span.' + c, null, h('i'), t))))),
+  };
+}
+
+function pintar() {
+  const c = nodos.length ? leer() : null;
+  if (!c?.lista.length) {
+    const texto = recibidos === null ? (sinPanel ? 'Sin conexión con el panel' : 'Conectando…') : nodos.length ? 'No se encontraron esos nodos' : 'Todavía no llega ninguna señal';
+    montar({ arte: t => A.gota(t, 128, 64, recibidos === null ? 0.45 : 1, true), titulo: texto, cuerpo: null }, [{ clave: 'general', nombre: 'General' }]);
+    return;
   }
+  D.cargarHoras(c.lista, 0, pintar);
+  const escena = c.escenas.find(e => e.clave === actual) || c.escenas[0];
+  actual = escena.clave;
+  montar(escena.edificio ? edificio(escena.edificio, c) : actual === 'horas' ? horas(c) : general(c), c.escenas);
 }
 
-async function loadBeats() {
-  if (modoServidor === 'central') return;
-  const end = new Date(serverNow() + 1000), start = new Date(end.getTime() - (BEAT_WINDOW + 60) * 1000);
-  await Promise.all(shown().filter(d => d.ultima && d.gateway_id === gatewayLocal).map(async d => {
-    try {
-      const p = new URLSearchParams({ gateway: d.gateway_id, nodo: d.nodo, inicio: start.toISOString(), fin: end.toISOString(), resolucion: 'minuto' });
-      const data = await M.json('/api/v1/historial?' + p);
-      const times = data.registros.map(r => Date.parse(r.recibido_en || r.timestamp)).concat(Date.parse(d.ultima.recibido_en));
-      beats.set(d._id, [...new Set(times)]);
-    } catch (e) { /* Conservar llegadas vistas en vivo */ }
-  }));
+function montar(e, escenas) {
+  const pared = $('pared');
+  pared.dataset.cielo = e.cielo || 'bosque';
+  M.igualarHijos($('pared-arte'), [h('div.p-arte-lugar', { 'data-estado': e.estado || 'ok', 'data-tamano': e.tamano || 'medio', 'data-clave': actual }, A.arte('p-arte-gran', e.arte))]);
+  M.igualarHijos($('pared-escena'), [h('header.p-cabeza', { 'data-clave': 'cabeza-' + actual }, h('div', null, h('h1', null, e.titulo), e.sub && h('p', null, e.sub)), h('span.p-reloj', null, D.reloj())), h('div.p-cuerpo', { 'data-clave': actual }, e.cuerpo)]);
+  M.igualarHijos($('pared-pasos'), escenas.map(s => h('button', { 'aria-current': s.clave === actual ? 'true' : null, title: s.largo, onclick: () => { elegir(s.clave); } }, s.nombre)));
+  $('sin-panel').hidden = !(sinPanel && recibidos);
+  if (sinPanel) $('sin-panel').textContent = 'Sin conexión. Datos de las ' + D.reloj(sinPanel);
+  A.estrenar();
 }
 
-function buildTile() {
-  const root = M.el('article', 'tile');
-  const head = M.el('div', 'tile-head'), titles = M.el('div', 'tile-titles'), name = M.el('h2', 'tile-name');
-  const sub = M.el('div', 'tile-sub'), id = M.el('span', 'tile-id'), ctx = M.el('span', 'tile-ctx');
-  sub.append(id, ctx);
-  titles.append(name, sub);
-  const pill = M.el('span', 'tile-pill'), pillText = M.el('span');
-  pill.append(M.el('span', 'state-dot'), pillText);
-  head.append(titles, pill);
-  const values = M.el('div', 'tile-values');
-  const bottom = M.el('div', 'tile-bottom'), bar = M.el('div', 'tile-bar'), fill = M.el('div');
-  bar.setAttribute('role', 'img');
-  bar.append(fill);
-  const foot = M.el('div', 'tile-foot'), age = M.el('span'), next = M.el('span', 'tile-next');
-  foot.append(age, next);
-  bottom.append(bar, foot);
-  root.append(head, values, bottom);
-  return { root, name, id, ctx, pillText, values, bar, fill, age, next };
+// Cada cambio funde la escena que sale, y al volver a aparecer ya es la nueva.
+function cambiar(clave) {
+  desde = Date.now();
+  if (clave === actual && !cambiando) return;
+  clearTimeout(cambiando);
+  $('pared').classList.add('saliendo');
+  cambiando = setTimeout(() => { cambiando = null; actual = clave; pintar(); requestAnimationFrame(() => $('pared').classList.remove('saliendo')); }, M.reducedMotion() ? 0 : FUNDIDO);
 }
 
-function renderTiles() {
-  const list = onPage(), box = $('tiles'), ids = new Set(list.map(d => d._id));
-  box.dataset.count = String(list.length);
-  for (const [id, t] of tiles) if (!ids.has(id)) { t.root.remove(); tiles.delete(id); }
-  for (const [id, row] of beatRows) if (!ids.has(id)) { row.root.remove(); beatRows.delete(id); }
-  const empty = box.querySelector('.wall-empty');
-  if (!list.length && !empty) box.append(M.el('p', 'wall-empty', devices.length ? 'No hay nodos elegidos para la pared' : 'Esperando la primera señal'));
-  if (list.length && empty) empty.remove();
-  list.forEach((d, i) => {
-    let t = tiles.get(d._id);
-    if (!t) { t = buildTile(); tiles.set(d._id, t); }
-    t.device = d;
-    t.name.textContent = M.name(d);
-    const context = d.ultima?.contexto || d.contexto;
-    t.id.textContent = d.nodo;
-    t.ctx.textContent = M.context(context);
-    t.ctx.dataset.context = context || 'sin_definir';
-    const entries = M.readings(d.ultima?.mediciones).slice(0, 2);
-    t.values.replaceChildren(...(entries.length ? entries.map(([k, m]) => {
-      const value = M.el('div', 'tile-value'), number = M.el('span', 'tile-number');
-      value.dataset.sensor = M.short(k);
-      number.append(M.el('strong', '', M.esInvalida(m) ? '—' : M.number(m.valor, M.decimals(k))));
-      if (m.unidad && m.unidad !== 'pH' && !M.esInvalida(m)) number.append(M.el('em', 'tile-unit', m.unidad));
-      const aviso = M.esInvalida(m) ? ' · sin lectura válida' : m.error ? ' · ' + m.error : '';
-      value.append(M.el('span', 'tile-label', M.label(k) + aviso), number);
-      return value;
-    }) : [M.el('p', 'tile-wait', 'Sin mediciones todavía')]));
-    if (box.children[i] !== t.root) box.insertBefore(t.root, box.children[i] || null);
-    let row = beatRows.get(d._id);
-    if (!row) {
-      row = { root: M.el('div', 'beat-row'), label: M.el('strong'), strip: M.el('pre', 'ascii') };
-      row.strip.setAttribute('aria-hidden', 'true');
-      row.root.append(row.label, row.strip);
-      beatRows.set(d._id, row);
-    }
-    row.label.textContent = M.name(d);
-    if ($('beats').children[i] !== row.root) $('beats').insertBefore(row.root, $('beats').children[i] || null);
-  });
-}
+// ---------- Recorrido, mouse y teclado ----------
+const pausado = () => Date.now() < quietoHasta;
+function esperar() { quietoHasta = Date.now() + ESPERA; $('pared').classList.add('en-uso'); }
+function elegir(clave) { esperar(); cambiar(clave); }
+function tocar() { const corria = !pausado(); esperar(); if (corria) cambiar('general'); }
+function mover(paso) { const e = nodos.length ? leer().escenas : []; if (e.length) elegir(e[(e.findIndex(x => x.clave === actual) + paso + e.length) % e.length].clave); }
 
-function tick() {
-  const e = elapsed(), now = performance.now(), list = shown();
-  const states = new Map(devices.map(d => [d._id, M.status(d, e)]));
-  const c = M.counts(list.map(d => states.get(d._id)));
-  $('clock').textContent = M.clock(new Date());
-  const day = dateFormat.format(new Date());
-  $('wall-date').textContent = day.charAt(0).toUpperCase() + day.slice(1) + ' · America/Santiago';
-  const count = $('wall-count'), accent = M.el('span', '', list.length === 1 ? 'nodo al día' : 'nodos al día');
-  count.replaceChildren(c.ok + ' de ' + list.length, M.el('br'), accent);
-  $('wall-alerts').textContent = list.filter(d => ['late', 'stale', 'waiting'].includes(states.get(d._id).state))
-    .map(d => M.name(d) + ' · ' + M.STATES[states.get(d._id).state].toLowerCase()).join('\n') || 'Sin alertas';
-  const off = M.offScreen(devices, list, states);
-  $('wall-off').hidden = !off.names.length;
-  $('wall-off-text').textContent = off.names.slice(0, 3).map(d => M.name(d) + ' · ' + (states.get(d._id).state === 'late' ? 'atrasado' : 'sin datos hace ' + M.ageText(states.get(d._id).age))).join('\n')
-    + (off.names.length > 3 ? '\ny ' + (off.names.length - 3) + ' más' : '');
-  const total = pages();
-  const scope = pinned ? list.length + (list.length === 1 ? ' nodo fijado' : ' nodos fijados') + ' en la dirección'
-    : total > 1 ? list.length + ' nodos elegidos en el panel'
-    : list.length === 1 ? 'El mismo nodo que elegiste en el panel' : 'Los mismos ' + list.length + ' nodos que elegiste en el panel';
-  $('wall-scope').textContent = scope + (total > 1 ? ' · página ' + (page + 1) + ' de ' + total : '');
-  $('wall-scope').title = total > 1 ? 'Cambia de página cada ' + PAGE_SECONDS + ' s' : '';
-  for (const t of tiles.values()) {
-    const st = states.get(t.device._id);
-    if (!st) continue;
-    const r = M.ring(st);
-    t.root.dataset.state = st.state;
-    t.root.classList.toggle('fresh', now - (arrivals.get(t.device._id) ?? -1e9) < 1800);
-    t.pillText.textContent = M.STATES[st.state];
-    t.fill.style.width = (st.state === 'stale' || st.state === 'waiting' ? 0 : r.progress * 100) + '%';
-    t.bar.setAttribute('aria-label', r.aria);
-    t.age.textContent = st.age == null ? 'Sin lecturas todavía' : 'Última señal hace ' + M.ageText(st.age);
-    t.next.textContent = st.state === 'ok' ? (st.interval >= 20 && st.age <= st.interval ? 'próxima en ' + Math.ceil(st.interval - st.age) + ' s' : 'al día')
-      : st.state === 'late' ? 'sin datos a los ' + st.limit + ' s' : st.state === 'stale' ? 'revisar nodo' : 'esperando';
-  }
-  const nowServer = serverNow();
-  for (const [id, row] of beatRows) {
-    const st = states.get(id);
-    if (!st) continue;
-    row.root.dataset.state = st.state;
-    row.strip.textContent = M.beat(beats.get(id) || [], nowServer, beatWidth, BEAT_WINDOW, st.state);
-  }
-  if (reduce || document.hidden) drawAlga(c);
-}
-
-function drawAlga(c) {
-  const energy = c.ok ? 1 : c.late ? 0.45 : 0.1;
-  $('alga').textContent = M.alga(reduce ? 1.7 : performance.now() / 1000, algaSize.cols, algaSize.rows, energy, true);
-  $('wall-art').setAttribute('aria-label', 'Microalga animada que ' + (c.ok ? 'gira y respira' : c.late ? 'se mueve lenta' : 'se desarma'));
-}
-
-function measure() {
-  const pre = $('alga'), art = $('wall-art');
-  const size = parseFloat(getComputedStyle(pre).fontSize) || 11, charW = size * 0.6, lineH = size * 1.2;
-  const rows = Math.max(16, Math.min(56, Math.floor(art.clientHeight / lineH) - 1));
-  const cols = Math.max(16, Math.min(Math.floor(art.clientWidth / charW) - 2, Math.round(rows * 2.1)));
-  algaSize = { cols, rows: Math.min(rows, Math.floor(cols / 1.8)) };
-  const strip = $('beats').querySelector('pre');
-  if (strip) {
-    const beatSize = parseFloat(getComputedStyle(strip).fontSize);
-    beatWidth = Math.max(8, Math.floor(strip.clientWidth / (beatSize * 0.6)) - 2);
-  }
-}
-
-if (window.ResizeObserver) {
-  const observer = new ResizeObserver(() => { measure(); tick(); });
-  observer.observe($('wall-art'));
-  observer.observe($('beats'));
-} else {
-  window.addEventListener('resize', () => { measure(); tick(); });
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-window.addEventListener('storage', e => {
-  if (e.key !== M.SHOWN_KEY || pinned) return;
-  shownIds = M.loadShown();
-  page = 0;
-  renderTiles();
-  loadBeats().then(tick);
-  measure();
-});
 setInterval(() => {
-  if (pages() < 2) return;
-  page = (page + 1) % pages();
-  renderTiles();
-  measure();
-  tick();
-}, PAGE_SECONDS * 1000);
-measure();
-refresh();
-setInterval(refresh, M.POLL_SECONDS * 1000);
-setInterval(loadBeats, 30000);
-setInterval(tick, 1000);
-if (!reduce) setInterval(() => {
-  if (document.hidden) return;
-  const e = elapsed();
-  drawAlga(M.counts(shown().map(d => M.status(d, e))));
-}, 120);
+  if (pausado() || document.hidden) { desde = Math.max(desde, Date.now() - ESCENA / 2); return; }
+  $('pared').classList.remove('en-uso');
+  if (nodos.length && !cambiando && Date.now() - desde >= ESCENA) { const e = leer().escenas; cambiar(e[(e.findIndex(x => x.clave === actual) + 1) % e.length].clave); }
+}, 500);
+
+// El navegador puede avisar de un movimiento sin que nadie toque el mouse: solo cuenta si avanzó.
+window.addEventListener('pointermove', e => { if (punto && Math.hypot(e.clientX - punto.x, e.clientY - punto.y) < 8) return; const primero = !punto; punto = { x: e.clientX, y: e.clientY }; if (!primero) tocar(); });
+window.addEventListener('pointerdown', e => { if (!e.target.closest('button, a')) tocar(); });
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') location.href = '/';
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); mover(e.key === 'ArrowRight' ? 1 : -1); }
+  else if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') esperar();
+  else if (e.key.length === 1 || e.key.startsWith('Arrow')) tocar();
+});
+
+async function actualizar() {
+  try {
+    const datos = await M.json('/api/v1/nodos');
+    recibidos = Date.now();
+    llegada = performance.now();
+    nodos = M.numerar(datos.nodos);
+    sinPanel = null;
+  } catch (e) { sinPanel = sinPanel || recibidos || Date.now(); }
+  if (!cambiando) pintar();
+}
+
+pintar();
+actualizar();
+A.animar();
+setInterval(actualizar, M.POLL_SECONDS * 1000);

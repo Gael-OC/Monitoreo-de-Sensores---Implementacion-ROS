@@ -16,7 +16,7 @@ flowchart TD
     P4 -- No --> F4["Revisar energía, cable USB, SSID/clave o credenciales MQTT"]
     P4 -- Sí --> P5{"¿Atlas dice atlas_disponible=true?"}
     P5 -- No --> F5["Revisar Internet/DNS; SQLite retiene todo localmente"]
-    P5 -- Sí --> F6["Revisar /nodos: RSSI, cola_pendiente y error de sensor"]
+    P5 -- Sí --> F6["Abrir el nodo en el panel, Datos del equipo: señal wifi, horas por enviar y error del sensor"]
 ```
 
 ## 2. Comandos útiles en `lab-pc`
