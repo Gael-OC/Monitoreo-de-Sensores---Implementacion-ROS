@@ -28,6 +28,18 @@ class ErrorDetallePodado(ValueError):
     """La reagregación necesita minutos que ya fueron retirados por retención."""
 
 
+def fechar_contexto(anterior: dict, nuevo: dict) -> None:
+    """Anota desde cuándo rige el uso (contexto) de un equipo.
+
+    Las horas que un nodo reenvía tarde toman el uso que regía entonces: cambiarle
+    el nombre, el cultivo o un recordatorio no debe dejarlas como «sin definir».
+    """
+    if nuevo.get('contexto') != anterior.get('contexto'):
+        nuevo['contexto_desde'] = nuevo['actualizado_en']
+    else:
+        nuevo.setdefault('contexto_desde', anterior.get('actualizado_en', ''))
+
+
 class AlmacenSQLite:
     def __init__(self, ruta: str | Path):
         self.ruta = str(ruta)
@@ -112,6 +124,14 @@ class AlmacenSQLite:
             fila = db.execute('SELECT valor FROM estado_sistema WHERE clave=?', (clave,)).fetchone()
         return json.loads(fila[0]) if fila else None
 
+    def estados(self, prefijo: str) -> dict[str, dict]:
+        """Todos los estados cuya clave empieza con `prefijo`, sin repetir el prefijo."""
+        with self.conectar() as db:
+            filas = db.execute(
+                'SELECT clave, valor FROM estado_sistema WHERE substr(clave, 1, ?) = ?', (len(prefijo), prefijo),
+            ).fetchall()
+        return {clave[len(prefijo):]: json.loads(valor) for clave, valor in filas}
+
     def documentos(self, tipo: str, consulta: dict | None = None) -> list[dict]:
         sql = 'SELECT documento FROM registros WHERE tipo=?'
         args: list = [tipo]
@@ -151,8 +171,10 @@ class AlmacenSQLite:
     def actualizar_equipo(self, gateway_id: str, nodo: str, cambios: dict) -> dict:
         with self.conectar(escritura=True) as db:
             doc = self.equipo(gateway_id, nodo, conexion=db)
+            anterior = dict(doc)
             doc.update(cambios)
             doc['actualizado_en'] = a_iso(ahora_utc())
+            fechar_contexto(anterior, doc)
             self.guardar(db, 'equipos', doc, pendiente=True)
         return doc
 
@@ -396,7 +418,7 @@ class AlmacenSQLite:
             meta = self.equipo(gateway, nodo, conexion=db)
             if segmento.get('contexto'):
                 contexto = segmento['contexto']
-            elif hora_iso and meta.get('actualizado_en', '') <= hora_iso:
+            elif hora_iso and meta.get('contexto_desde', meta.get('actualizado_en', '')) <= hora_iso:
                 contexto = meta['contexto']
             else:
                 contexto = 'sin_definir'

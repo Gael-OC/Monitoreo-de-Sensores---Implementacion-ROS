@@ -189,7 +189,8 @@
     return salida.join('\n');
   }
 
-  const ESPECIES = [esfera, espiral, diatomea, volvox, cuarteto, nadadora];
+  // Con el mismo nombre que guarda cada nodo en su configuración.
+  const ESPECIES = { esfera, espiral, diatomea, volvox, cuarteto, nadadora };
 
   // ---------- Ponerlos en pantalla ----------
   // Cada dibujo son tres capas de texto, una por tono: así la microalga tiene volumen de verdad.

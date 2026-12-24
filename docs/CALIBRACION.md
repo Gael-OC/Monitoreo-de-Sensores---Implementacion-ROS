@@ -4,7 +4,7 @@ Los sensores sin calibrar o en pruebas en seco se registran con `contexto: "prue
 
 ```mermaid
 flowchart LR
-    A["1. Revisión eléctrica (multímetro)"] --> B["2. Panel: nodo → Calibrar"]
+    A["1. Revisión eléctrica (multímetro)"] --> B["2. Panel: Calibrar, paso a paso"]
     B --> C["3. El ESP32 guarda la calibración"]
     C --> D["4. Respaldar datos de prueba"]
     D --> E["5. Limpiar pruebas y cambiar Uso a 'En cultivo'"]
@@ -15,13 +15,13 @@ flowchart LR
 La calibración vive en la memoria de cada ESP32 (NVS), no en el firmware: **no hay que editar código ni grabar nada**. Sobrevive a cortes de luz y a las actualizaciones. Necesita firmware 2.2.0 o posterior.
 
 1. Antes de la primera vez, comprobar con multímetro que el divisor de tensión nunca supere `3,3 V` en el pin del ESP32 (o del ADS1115).
-2. En el panel: tocar el nodo → **Calibrar** → elegir la medida.
-3. Poner la sonda en la primera solución y esperar a que diga **Quieto: ya puedes capturar**. Tocar **Capturar** en la fila que corresponde.
-4. Enjuagar y repetir con las demás soluciones.
-5. Tocar **Guardar en el nodo** y esperar el mensaje verde: aparece solo cuando el propio ESP32 confirma que la guardó.
-6. Devolver la sonda a su lugar y recién entonces tocar **Terminar**.
+2. En el panel: **Calibrar** (arriba) muestra a qué nodos les toca y qué llevar. Tocar **Calibrar** en el que corresponde. También se llega desde la ficha de cada nodo.
+3. **Prepara:** elegir qué soluciones hay a mano. El panel dice cuáles cubren el rango sano del cultivo.
+4. **Cada solución:** enjuagar la sonda, sumergirla y esperar a que diga **Quieta: ya puedes capturar**. Tocar **Capturar**. Con **Capturar sola cuando se quede quieta** no hace falta volver a tocar la pantalla entre una solución y otra.
+5. **Revisa y guarda:** comparar lo que marcaba con lo que va a marcar y tocar **Guardar en el nodo**. Dice **calibrado** solo cuando el propio ESP32 confirma que la guardó.
+6. Elegir en cuántos días recordarlo, devolver la sonda a su lugar y recién entonces tocar **Terminar**.
 
-Mientras la ventana está abierta el nodo mide cada 2 segundos y esas muestras **no entran al historial**. Si se cierra el navegador o se corta la red, el nodo vuelve solo a medir normal en 3 minutos.
+Se puede hacer desde el teléfono, junto al estanque: lo que marca la sonda queda siempre a la vista. Mientras se calibra, el nodo mide cada 2 segundos y esas muestras **no entran al historial**. Si se cierra el navegador o se corta la red, el nodo vuelve solo a medir normal en 3 minutos.
 
 | Medida | Referencias recomendadas | Con una sola |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Mientras la ventana está abierta el nodo mide cada 2 segundos y esas muestras *
 Si las capturas no quedan en línea recta (soluciones vencidas, orden cambiado, sonda sucia), el panel lo avisa y la medida sigue como «sin calibrar» aunque se guarde.
 
 **Volver atrás:** en **Calibraciones anteriores** están las últimas de ese nodo y los valores de fábrica, cada una con **Volver a esta**.
+
+**Cuándo toca:** en **Calibrar** se elige cada cuántos días avisar (15, 30 o 60; se aplica a los nodos que se están viendo), y al terminar de calibrar se puede elegir otro plazo para esa medida. Un nodo aparece en «Toca calibrar» cuando el pH o la temperatura no se han calibrado o ya pasó el plazo.
 
 ## 2. Cómo se guarda
 

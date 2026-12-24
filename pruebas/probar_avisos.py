@@ -8,6 +8,7 @@ import unittest
 
 from servidor.almacen import AlmacenSQLite
 from servidor.avisos import ErrorTelegram, revisar
+from servidor.calibracion import FORMATO_ID, RegistroCalibracion
 from servidor.configuracion import Configuracion
 from servidor.modelo import a_iso, ahora_utc, crear_lectura
 from servidor.recolector import ruta_estado_recolector
@@ -75,6 +76,40 @@ class PruebasAvisos(unittest.TestCase):
         texto = self._revisar(self.ahora + timedelta(minutes=30))
         self.assertIn('no reporta', texto)
         self.assertNotIn('volvió', texto)
+
+    def test_cultivo_fuera_de_su_rango(self):
+        self._recolector(self.ahora)
+        self.almacen.actualizar_equipo('lab-pc', 'A842E3484AC0', {'alias': 'Tótem 7', 'rango_ph': [7, 8.4]})
+        self._minutos(0, 5, calidad='valida')  # pH 12,5
+        self.assertEqual(self._revisar(self.ahora + timedelta(minutes=4)), '', 'En prueba en seco el rango no aplica')
+        self.almacen.actualizar_equipo('lab-pc', 'A842E3484AC0', {'contexto': 'cultivo'})
+        self._minutos(5, 5, calidad='valida', secuencia=6)
+        texto = self._revisar(self.ahora + timedelta(minutes=9))
+        self.assertIn('Tótem 7 tiene el pH alto para su cultivo: 12,5 (su rango va de 7,0 a 8,4)', texto)
+        self.assertEqual(self._revisar(self.ahora + timedelta(minutes=9)), '')
+        for i in range(6):
+            self._lectura(self.ahora + timedelta(minutes=10 + i), secuencia=20 + i)  # pH 7
+        self.assertIn('ya no está fuera de su rango', self._revisar(self.ahora + timedelta(minutes=15)))
+
+    def test_recuerda_calibrar_una_vez_y_vuelve_a_recordar_despues(self):
+        def calibrado(momento):
+            RegistroCalibracion(self.almacen, 'lab-pc', 'A842E3484AC0').guardar_ajustes({'calibraciones': {
+                'ph': {'id': momento.strftime(FORMATO_ID), 'valida': True},
+                'temperatura': {'id': '', 'valida': False}}})
+        self._recolector(self.ahora)
+        calibrado(self.ahora - timedelta(days=29))
+        self.assertEqual(self._revisar(self.ahora), '', 'Lo que nunca se calibró se ve en el panel, sin mensajes')
+        calibrado(self.ahora - timedelta(days=30))
+        texto = self._revisar(self.ahora)
+        self.assertIn('Toca calibrar A842E3484AC0: pH, última vez hace 30 días', texto)
+        self.assertEqual(self._revisar(self.ahora), '')
+        calibrado(self.ahora)
+        self.assertEqual(self._revisar(self.ahora), '', 'Quien calibró ya lo sabe')
+        calibrado(self.ahora - timedelta(days=31))
+        self.assertIn('hace 31 días', self._revisar(self.ahora))
+        self.almacen.actualizar_equipo('lab-pc', 'A842E3484AC0', {'recordar_calibracion': {'ph': 0}})
+        self.assertEqual(self._revisar(self.ahora), '')
+        self.assertEqual(len(self.enviados), 2)
 
     def _revisar(self, momento):
         return revisar(self.cfg, ahora=momento, enviar_mensaje=lambda _c, t: self.enviados.append(t))

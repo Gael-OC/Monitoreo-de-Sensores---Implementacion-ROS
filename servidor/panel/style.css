@@ -70,6 +70,40 @@ b, strong { font-weight: 600; }
 .texto { min-height: 44px; color: var(--verde); font-weight: 600; }
 .texto:hover { text-decoration: underline; text-underline-offset: 4px; }
 
+.pastilla.alta { min-height: 52px; padding: 0 24px; font-size: 17px; }
+.marcar { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.marcar input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--verde); cursor: pointer; }
+
+/* ---------- Viendo: qué nodos recuerda este equipo ---------- */
+.pastilla.viendo { gap: 10px; max-width: 100%; }
+.viendo > span { overflow: hidden; text-overflow: ellipsis; }
+.flecha { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pastilla.viendo.activa { background: var(--tinta); color: #fff; }
+.pastilla.viendo.activa:hover { background: var(--verde); }
+.pastilla.por-revisar[aria-pressed=true] { background: #b93a08; }
+.elegir-nodos { width: min(740px, calc(100vw - 32px)); margin-top: max(16px, 8dvh); max-height: calc(100dvh - max(16px, 8dvh) - 16px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9d6cc transparent; }
+.elegir-nodos[open] { display: grid; gap: 22px; }
+.elegir-nodos header { display: grid; gap: 6px; }
+.elegir-nodos header p { font-size: 16px; }
+.grupos { display: grid; gap: 4px; }
+.grupo-nodos { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.5fr); align-items: center; gap: 8px 20px; padding: 10px 0; border-top: 1px solid var(--linea); }
+.grupo-todo { display: flex; align-items: center; gap: 14px; min-height: 48px; text-align: left; }
+.grupo-todo > span:last-child { min-width: 0; display: grid; }
+.grupo-todo b { font-size: 17px; overflow-wrap: anywhere; }
+.grupo-todo small { font-size: 15px; color: var(--gris); }
+.casilla { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid #8fa597; border-radius: 8px; color: #fff; transition: background-color .15s ease; }
+.casilla path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.grupo-todo[aria-checked=true] .casilla, .grupo-todo[aria-checked=mixed] .casilla { border-color: var(--verde); background: var(--verde); }
+.grupo-numeros { display: flex; flex-wrap: wrap; gap: 6px; }
+.elegible { min-width: 44px; height: 44px; border-radius: 99px; background: var(--suave-papel); font-weight: 600; transition: background-color .15s ease, color .15s ease; }
+.elegible.con-nombre { padding: 0 16px; }
+.elegible:hover { background: #dbe7dd; }
+.elegible[aria-pressed=true] { background: var(--tinta); color: #fff; }
+.elegir-nodos footer .principal { min-width: 184px; }
+.elegir-nodos footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.aviso-breve { position: fixed; z-index: 6; left: 50%; bottom: 24px; width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px 20px; padding: 8px 12px 8px 24px; border-radius: 22px; background: var(--tinta); color: #fff; box-shadow: 0 10px 30px rgba(11, 42, 29, .3); transform: translateX(-50%); animation: aparecer .35s var(--salida); }
+.aviso-breve button { flex: none; min-height: 44px; padding: 0 12px; font-weight: 600; color: #c2f7cf; }
+
 /* ---------- Aviso de conexión ---------- */
 .sin-panel { position: fixed; z-index: 5; left: 50%; bottom: 24px; max-width: calc(100vw - 40px); padding: 14px 22px; border-radius: 18px; background: #4d3d06; color: #fff1b5; box-shadow: 0 10px 30px rgba(11, 42, 29, .25); transform: translateX(-50%); animation: aparecer .35s var(--salida); }
 
@@ -86,12 +120,22 @@ dialog .pastillas { justify-content: flex-end; }
 .campo { display: grid; gap: 8px; font-weight: 600; }
 .campo small { font-size: 15px; font-weight: 400; color: var(--gris); }
 .campo input, .campo select {
-  -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid #c9d6cc; border-radius: 14px;
+  -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid #8fa597; border-radius: 14px;
   background: #fff; font-weight: 500; transition: border-color .2s ease, box-shadow .2s ease;
 }
 .campo select { padding-right: 40px; background: #fff url(/panel/chevron.svg) right 16px center / 12px no-repeat; cursor: pointer; }
-.campo input:hover, .campo select:hover { border-color: #8fb59c; }
+.campo input:hover, .campo select:hover { border-color: #5f7d6b; }
 .campo input:focus-visible, .campo select:focus-visible { outline: none; border-color: var(--verde); box-shadow: 0 0 0 4px rgba(85, 190, 130, .35); }
+
+@media (max-width: 640px) {
+  dialog { padding: 24px 20px; }
+  .grupo-nodos { grid-template-columns: minmax(0, 1fr); }
+  .elegir-nodos { margin-top: 16px; max-height: calc(100dvh - 32px); padding-bottom: 0; }
+  .elegir-nodos footer { position: sticky; bottom: 0; margin: 0 -20px; padding: 14px 20px; border-top: 1px solid var(--linea); background: #fff; }
+  .elegir-nodos footer .pastillas { width: 100%; }
+  .elegir-nodos footer .pastilla { flex: 1 1 auto; }
+  .elegir-nodos footer .principal { flex: 1 1 100%; order: -1; }
+}
 
 /* ---------- Movimiento ----------
    Solo opacidad y desplazamientos cortos: los resuelve la GPU y no cansan a una Raspberry Pi. */

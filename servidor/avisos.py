@@ -1,4 +1,5 @@
-"""Avisos por Telegram: nodos sin reportar, lecturas malas, recolector, disco y respaldos.
+"""Avisos por Telegram: nodos sin reportar, lecturas malas, cultivos fuera de su rango,
+calibraciones por repetir, recolector, disco y respaldos.
 
 Corre una revisión y termina (lo llama un temporizador cada minuto), así sigue
 avisando aunque el recolector se haya caído.
@@ -19,6 +20,7 @@ import urllib.error
 import urllib.request
 
 from .almacen import AlmacenSQLite
+from .calibracion import calibraciones_vencidas
 from .configuracion import Configuracion, cargar_configuracion
 from .modelo import a_iso, ahora_utc, parsear_iso
 from .recolector import leer_estado_recolector
@@ -28,6 +30,7 @@ HORAS_MAXIMAS_SIN_RESPALDO = 36
 MINUTOS_REVISION_LECTURAS = 5
 LECTURAS_MINIMAS = 3
 CALIDADES_MALAS = frozenset({'sospechosa', 'invalida'})
+SIN_CULTIVO = frozenset({'prueba_en_seco', 'calibracion'})  # Ahí el rango sano no aplica
 NOMBRES_METRICAS = {
     'ph': 'pH', 'orp': 'ORP', 'tds': 'TDS', 'gravedad_especifica': 'gravedad específica',
 }
@@ -89,6 +92,55 @@ def _revisar_lecturas(nombre: str, minutos: list[dict]) -> tuple[bool, dict | No
     }
 
 
+def _coma(valor: float) -> str:
+    return f'{valor:.1f}'.replace('.', ',')
+
+
+def _revisar_rango(nombre: str, equipo: dict, metrica: str, minutos: list[dict]) -> tuple[bool, dict | None]:
+    """(se puede decidir, problema) si el cultivo se salió del rango que alguien escribió para él.
+
+    Igual que con las lecturas malas: solo se decide cuando todas coinciden.
+    """
+    rango = equipo.get(f'rango_{metrica}')
+    if not rango or equipo.get('contexto') in SIN_CULTIVO:
+        return True, None
+    valores = [
+        fila['mediciones'][metrica]['valor'] for fila in minutos
+        if fila.get('contexto') not in SIN_CULTIVO
+        and fila['mediciones'].get(metrica, {}).get('valor') is not None
+        and fila['mediciones'][metrica].get('calidad') not in CALIDADES_MALAS
+    ]
+    if len(valores) < LECTURAS_MINIMAS:
+        return False, None
+    altos, bajos = sum(v > rango[1] for v in valores), sum(v < rango[0] for v in valores)
+    if len(valores) not in (altos, bajos):
+        return not (altos or bajos), None
+    que, unidad = ('el pH', '') if metrica == 'ph' else ('la temperatura', ' °C')
+    alto = ('alto' if altos else 'bajo') if metrica == 'ph' else ('alta' if altos else 'baja')
+    return True, {
+        'aviso': f'🟠 {nombre} tiene {que} {alto} para su cultivo: {_coma(valores[-1])}{unidad} '
+                 f'(su rango va de {_coma(rango[0])} a {_coma(rango[1])}).',
+        'resuelto': f'✅ {nombre}: {que} ya no está fuera de su rango.',
+    }
+
+
+def _revisar_calibraciones(almacen: AlmacenSQLite, config: Configuracion, equipos: dict, ahora: datetime) -> dict:
+    """Recordatorios de volver a calibrar. No necesitan que el nodo esté enviando."""
+    problemas = {}
+    for clave, ajustes in almacen.estados('ajustes:').items():
+        gateway, nodo = clave.rsplit(':', 1)
+        if gateway != config.id_gateway or not config.permite_nodo(nodo):
+            continue
+        equipo = equipos.get(nodo, {})
+        for metrica, dias in calibraciones_vencidas(equipo, ajustes, ahora).items():
+            problemas[f'calibracion:{nodo}:{metrica}'] = {
+                'aviso': f'🟡 Toca calibrar {equipo.get("alias") or nodo}: {NOMBRES_METRICAS.get(metrica, metrica)}, '
+                         f'última vez hace {dias} {"día" if dias == 1 else "días"}.',
+                'resuelto': '',  # Quien calibra ya lo sabe: no hace falta otro mensaje.
+            }
+    return problemas
+
+
 def detectar_problemas(config: Configuracion, anteriores: dict, ahora: datetime) -> dict:
     """Problemas vigentes como {clave: {'aviso': texto, 'resuelto': texto}}.
 
@@ -111,27 +163,35 @@ def detectar_problemas(config: Configuracion, anteriores: dict, ahora: datetime)
         recolector_bien and iniciado and (ahora - parsear_iso(iniciado)).total_seconds() >= plazo
     )
     if not puede_juzgar_nodos:
-        problemas.update({k: v for k, v in anteriores.items() if k.startswith(('nodo:', 'lectura:'))})
-    elif Path(config.ruta_sqlite).is_file():
+        problemas.update({k: v for k, v in anteriores.items() if k.startswith(('nodo:', 'lectura:', 'rango:'))})
+
+    if Path(config.ruta_sqlite).is_file():
         almacen = AlmacenSQLite(config.ruta_sqlite)
         propios = {'gateway_id': config.id_gateway}
-        alias = {d.get('nodo'): d.get('alias') for d in almacen.documentos('equipos', propios)}
-        for ultima in almacen.documentos('ultima_lectura', propios):
+        equipos = {d.get('nodo'): d for d in almacen.documentos('equipos', propios)}
+        problemas.update(_revisar_calibraciones(almacen, config, equipos, ahora))
+        for ultima in almacen.documentos('ultima_lectura', propios) if puede_juzgar_nodos else []:
             nodo = ultima.get('nodo')
             if not ultima.get('recibido_en') or not config.permite_nodo(nodo):
                 continue
             edad = (ahora - parsear_iso(ultima['recibido_en'])).total_seconds()
-            nombre = alias.get(nodo) or nodo
-            decidido, problema = _revisar_lecturas(nombre, almacen.documentos('minutos', {
+            equipo = equipos.get(nodo, {})
+            nombre = equipo.get('alias') or nodo
+            minutos = almacen.documentos('minutos', {
                 **propios, 'nodo': nodo, 'timestamp': {
                     '$gte': a_iso(ahora - timedelta(minutes=MINUTOS_REVISION_LECTURAS)),
                     '$lt': a_iso(ahora + timedelta(minutes=1)),
                 },
-            }))
-            if not decidido:
-                problema = anteriores.get(f'lectura:{nodo}')
-            if problema:
-                problemas[f'lectura:{nodo}'] = problema
+            })
+            minutos.sort(key=lambda fila: fila['timestamp'])
+            revisiones = {f'lectura:{nodo}': _revisar_lecturas(nombre, minutos)}
+            for metrica in ('ph', 'temperatura'):
+                revisiones[f'rango:{nodo}:{metrica}'] = _revisar_rango(nombre, equipo, metrica, minutos)
+            for clave, (decidido, problema) in revisiones.items():
+                if not decidido:
+                    problema = anteriores.get(clave)
+                if problema:
+                    problemas[clave] = problema
             if edad > plazo:
                 problemas[f'nodo:{nodo}'] = {
                     'aviso': f'🔴 {nombre} no reporta hace {_duracion(edad)}.',
@@ -170,12 +230,13 @@ def revisar(config: Configuracion, *, ahora: datetime | None = None, enviar_mens
     actuales = detectar_problemas(config, anteriores, ahora or ahora_utc())
 
     lineas = [p['aviso'] for k, p in actuales.items() if k not in anteriores]
-    lineas += [p['resuelto'] for k, p in anteriores.items() if k not in actuales]
-    if not lineas:
+    lineas += [p['resuelto'] for k, p in anteriores.items() if k not in actuales and p['resuelto']]
+    if not lineas and actuales.keys() == anteriores.keys():
         return ''
-    texto = f'Microalgas · {config.id_gateway}\n' + '\n'.join(lineas)
+    texto = f'Microalgas · {config.id_gateway}\n' + '\n'.join(lineas) if lineas else ''
     # Si el envío falla no se guarda el estado: se reintenta en la próxima revisión.
-    enviar_mensaje(config, texto)
+    if texto:
+        enviar_mensaje(config, texto)
     archivo.parent.mkdir(parents=True, exist_ok=True)
     temporal = archivo.with_suffix('.tmp')
     temporal.write_text(json.dumps(actuales, ensure_ascii=False), encoding='utf-8')

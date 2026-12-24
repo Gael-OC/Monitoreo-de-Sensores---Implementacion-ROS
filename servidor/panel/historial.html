@@ -7,87 +7,23 @@
 <link rel="stylesheet" href="/panel/style.css">
 <link rel="stylesheet" href="/panel/historial.css">
 <script defer src="/panel/js/comun.js"></script>
-<script defer src="/panel/js/buscador.js"></script>
+<script defer src="/panel/js/datos.js"></script>
+<script defer src="/panel/js/viendo.js"></script>
 <script defer src="/panel/js/historial.js"></script>
 </head>
 <body>
-<div class="portada" data-cielo="bosque">
-  <header class="cabecera">
-    <strong class="marca">Microalgas</strong>
-    <nav class="secciones" aria-label="Secciones">
-      <a href="/">General</a>
-      <a href="/?vista=edificio">Edificios</a>
-      <a href="/?vista=hora">Por hora</a>
-      <a href="/?vista=comparar">Comparar</a>
-    </nav>
-    <div class="al-lado"><a href="/historial" aria-current="page">Historial</a><a href="/pared">Modo pared</a><span id="reloj" class="hora"></span></div>
-  </header>
-  <div class="titulo"><h1>Historial</h1><div id="downloads" class="downloads"><a class="pastilla" href="#" aria-disabled="true">Descargar datos</a></div></div>
-</div>
-
+<div id="portada" class="portada" data-cielo="bosque"></div>
 <main class="historial">
-  <form id="filters" class="filtros">
-    <div class="campo campo-nodos">
-      <span id="modules-label">Nodos, hasta 4 en el mismo gráfico</span>
-      <div class="modules" role="group" aria-labelledby="modules-label">
-        <div id="modules" class="modules-chips"></div>
-        <button type="button" id="modules-add" class="pastilla" aria-haspopup="dialog" aria-controls="finder">+ Añadir</button>
-      </div>
-    </div>
-    <label class="campo">Desde<input type="date" id="start" required></label>
-    <label class="campo">Hasta<input type="date" id="end" required></label>
-    <label class="campo">Uso<select id="context"><option value="">Todos, por separado</option><option value="cultivo">En cultivo</option><option value="prueba_en_seco">Prueba en seco</option><option value="calibracion">Calibración</option><option value="sin_definir">Sin definir</option></select></label>
-    <div class="campo" role="radiogroup" aria-labelledby="resolution-label">
-      <span id="resolution-label">Un dato por</span>
-      <div class="seg">
-        <label><input type="radio" name="resolution" value="hora" checked><span>Hora</span></label>
-        <label title="Las lecturas por minuto se guardan 7 días"><input type="radio" name="resolution" value="minuto"><span>Minuto, 7 días</span></label>
-      </div>
-    </div>
-    <div class="campo" role="radiogroup" aria-labelledby="mode-label">
-      <span id="mode-label">De cada hora</span>
-      <div class="seg">
-        <label title="Promedio, mínimo y máximo de cada hora"><input type="radio" name="mode" value="resumen" checked><span>Promedio</span></label>
-        <label title="La primera lectura de cada hora"><input type="radio" name="mode" value="puntual"><span>Primera lectura</span></label>
-      </div>
-    </div>
-  </form>
-  <p id="history-status" class="estado" role="status">Elige al menos un nodo para consultar.</p>
-  <div class="history-body">
+  <div id="filtros" class="filtros"></div>
+  <div id="cuerpo" class="history-body">
     <div id="charts" class="charts" aria-label="Gráficos"></div>
-    <div class="history-side">
-      <section id="insights" class="insights" aria-labelledby="insights-title" hidden>
-        <h2 id="insights-title">Lo que destaca</h2>
-        <ul id="insights-list"></ul>
-      </section>
-      <section id="compare" class="compare" aria-labelledby="compare-title" hidden>
-        <h2 id="compare-title">Promedio de cada nodo</h2>
-        <div id="compare-rows" role="table" aria-labelledby="compare-title"></div>
-      </section>
-      <div class="table-wrap" tabindex="0" aria-label="Tabla de mediciones"><table class="history-table"><thead id="rows-head"></thead><tbody id="rows"></tbody></table></div>
-    </div>
+    <div id="lado" class="history-side"></div>
   </div>
+  <details id="tabla" class="todos-los-datos" hidden>
+    <summary>Ver todos los datos en una tabla</summary>
+    <div id="filas"></div>
+  </details>
 </main>
 <p id="sin-panel" class="sin-panel" role="status" hidden></p>
-
-<dialog id="finder" class="finder" aria-labelledby="finder-title">
-  <h2 id="finder-title" class="solo-lector">Buscar nodos</h2>
-  <div class="finder-search">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <input id="finder-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="finder-list" autocomplete="off" spellcheck="false" placeholder="Busca por nombre, edificio o estado">
-    <span id="finder-count" class="finder-count"></span>
-    <button type="button" id="finder-close" class="pastilla">Listo</button>
-  </div>
-  <div class="finder-body">
-    <div id="finder-list" class="finder-list" role="listbox" aria-multiselectable="true" aria-label="Nodos"></div>
-    <aside id="finder-preview" class="finder-preview" aria-label="Vista previa del nodo"></aside>
-  </div>
-  <div class="finder-foot">
-    <span><kbd>↑ ↓</kbd>moverse</span>
-    <span><kbd>↵</kbd>añadir o quitar</span>
-    <span><kbd>esc</kbd>cerrar</span>
-    <span id="finder-try" class="finder-try"></span>
-  </div>
-</dialog>
 </body>
 </html>

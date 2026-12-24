@@ -133,6 +133,10 @@ class PruebasFlujo(unittest.TestCase):
 
         self.llega('ajustes', self.ajustes(pendiente=orden['pendiente'], intercepto=orden['intercepto'], valida=True, id=orden['id']))
         self.assertTrue(self.cliente.get(self.url).json()['historial'][0]['vigente'])
+        self.almacen.actualizar_equipo('lab-pc', NODO, {})
+        visto = self.cliente.get('/api/v1/nodos').json()['nodos'][0]['calibraciones']['ph']
+        self.assertTrue(visto['calibrada'] and visto['valida'])
+        self.assertEqual(visto['fecha'][:16], a_iso(ahora_utc())[:16])
 
         self.cliente.post(self.url + '/restaurar', json={'metrica': 'ph'})
         self.assertEqual(self.ordenes[-1][1]['accion'], 'restaurar_calibracion')

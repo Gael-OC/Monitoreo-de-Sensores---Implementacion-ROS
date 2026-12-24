@@ -67,19 +67,27 @@ flowchart TD
 
 | Archivo | Qué muestra |
 | --- | --- |
-| `index.html` + `js/app.js` | Una sola página, con la pantalla partida en dos mitades: a la izquierda lo que se mira (dibujo ASCII y resumen) y a la derecha el detalle. Vistas: **General** (`/`), **Edificios** (`/?edificio=`), **Nodo** (`/?nodo=`, con resumen por hora, `Medir ahora`, `Configurar` y datos del equipo) y **Por hora** (`/?vista=hora`). `/nodos` abre la misma página. |
+| `index.html` + `js/app.js` | Una sola página, con la pantalla partida en dos mitades: a la izquierda lo que se mira (dibujo ASCII y resumen) y a la derecha el detalle. Vistas: **General** (`/`), **Edificios** (`/?edificio=`), **Nodo** (`/?nodo=`, con resumen por hora, `Medir ahora` y datos del equipo) y **Por hora** (`/?vista=hora`). **Volver** dice a dónde regresa y deja la página donde estaba. `/nodos` abre la misma página. |
+| `js/viendo.js` | Filtro **Viendo**: qué edificios y nodos muestra este equipo, y **Por revisar**. |
+| `js/calibraciones.js` | **Calibrar** (`/?vista=calibraciones`): a qué nodos les toca, qué llevar y cada cuántos días avisar. |
+| `js/calibrar.js` | Calibración paso a paso de un nodo (`/?vista=calibrar&nodo=`). Ver [CALIBRACION.md](CALIBRACION.md). |
+| `js/configurar.js` | **Configurar** (`/?vista=configurar&nodo=`): nombre, edificio, cultivo, dibujo, rango sano y uso. |
 | `js/comparar.js` | **Comparar** (`/?vista=comparar`): de 1 a todos los nodos, un panel de color por nodo. |
-| `historial.html` + `js/historial.js` | **Historial:** hasta 4 nodos en gráficos SVG con banda mín–máx, tabla horaria o por minuto (últimos 7 días en gateway) y descarga CSV. |
-| `pared.html` + `js/pared.js` | **Modo pared:** recorre solo General, cada edificio y las últimas 24 horas. |
+| `historial.html` + `js/historial.js` | **Historial:** hasta 4 nodos en gráficos SVG con banda mín–máx y su rango sano, lo que destaca del período, tabla horaria o por minuto (últimos 7 días en gateway) y descarga para Excel. |
+| `pared.html` + `js/pared.js` | **Modo pared:** recorre solo General, cada edificio y las últimas 24 horas, con los nodos elegidos en **Viendo**. |
 | `js/datos.js` | Estado de cada nodo, agrupación por edificio, promedios por hora y trazado de las curvas. En todas, la línea es el promedio de cada hora y la franja va del mínimo al máximo medidos en ella. Las mediciones `sospechosa` se muestran con aviso y no entran en los promedios. |
 | `js/dibujos.js` | Dibujos ASCII animados. Baja el ritmo solo si el equipo es lento y se detiene con la pestaña oculta. |
 | `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, textos y paso automático al modo pared. |
-| `js/buscador.js` | Buscador rápido del Historial (`Ctrl K` / `⌘K` o `/`) con vista previa de tendencia de 24 h. |
-| `style.css`, `panel.css`, `historial.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). |
+| `js/buscador.js` | Buscador anterior del Historial. Ninguna página lo carga: lo reemplazó **Viendo** (`Ctrl K` / `⌘K`). |
+| `style.css`, `panel.css`, `calibrar.css`, `historial.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). |
 
 **Edificio** es el campo `ubicacion` de cada nodo: los que tienen el mismo texto se muestran juntos.
 
-**pH lejos del resto:** el panel marca un nodo cuando su pH se aparta más de 0,6 de la mediana de los demás (`LEJOS_PH` en `js/datos.js`) y hay al menos 3 nodos comparables. Es una ayuda visual: no envía avisos.
+**Viendo:** lo elegido se guarda en la cookie `microalgas_equipo` del navegador, sin cuentas ni datos personales, y vale para todas las secciones. Dura un año y se renueva al abrir el panel. Cada equipo tiene la suya. Los avisos de los nodos no elegidos se siguen mostrando como «Fuera de lo que elegiste». **Copiar enlace de esta vista** deja la misma selección en otro equipo; `/pared?nodos=` fija la de una pantalla sin tocar su cookie.
+
+**Rango sano:** es opcional y se define por nodo en **Configurar**. Con rango, el nodo se marca por estar fuera de él; si además hay avisos por Telegram, también se envía.
+
+**pH lejos del resto:** en los nodos sin rango, el panel marca un nodo cuando su pH se aparta más de 0,6 de la mediana de los que tienen su mismo cultivo (`LEJOS_PH` en `js/datos.js`) y hay al menos 3 nodos comparables. Es una ayuda visual: no envía avisos.
 
 **Modo pared:** se abre desde el enlace o solo, tras 3 minutos sin tocar nada (`MINUTOS_REPOSO` en `js/comun.js`; no en pantallas de menos de 820 px). Cambia de escena cada 14 s. Al mover el mouse vuelve a General y se queda quieto; se puede elegir una escena abajo o con las flechas, y el recorrido sigue tras 1 minuto sin movimiento. `Esc` o **Volver al panel** regresan al panel.
 

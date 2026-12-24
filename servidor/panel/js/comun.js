@@ -120,19 +120,25 @@
   // ---------- Construir y actualizar la pantalla ----------
   // h('button.pastilla', { onclick }, 'Texto') crea un elemento; con prefijo «svg:» lo crea en SVG.
   // Los estilos calculados van por CSSOM: la CSP del servidor no permite atributos style.
+  // `valor` y `marcado` son lo que contiene un campo ahora mismo, no su valor inicial.
+  const PROPIAS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'dibujo', 'valor', 'marcado'];
+  function llenar(nodo, nuevo) {
+    if (nuevo.valor !== undefined && nodo.value !== nuevo.valor) nodo.value = nuevo.valor;
+    if (nuevo.marcado !== undefined) nodo.checked = nuevo.marcado;
+  }
   function h(tipo, atributos, ...hijos) {
     const enSvg = tipo.startsWith('svg:'), [etiqueta, ...clases] = (enSvg ? tipo.slice(4) : tipo).split('.');
     const nodo = enSvg ? document.createElementNS('http://www.w3.org/2000/svg', etiqueta) : document.createElement(etiqueta);
     if (clases.length) nodo.setAttribute('class', clases.join(' '));
     if (etiqueta === 'button') nodo.type = 'button';
     for (const [clave, valor] of Object.entries(atributos || {})) {
+      if (PROPIAS.includes(clave)) { nodo[clave] = valor; continue; }
       if (valor == null || valor === false) continue;
-      if (clave === 'onclick') nodo.onclick = valor;
-      else if (clave === 'dibujo') nodo.dibujo = valor;
-      else if (clave === 'estilo') for (const [k, v] of Object.entries(valor)) nodo.style.setProperty(k, v);
+      if (clave === 'estilo') for (const [k, v] of Object.entries(valor)) nodo.style.setProperty(k, v);
       else nodo.setAttribute(clave, valor === true ? '' : valor);
     }
     nodo.append(...hijos.flat(Infinity).filter(x => x != null && x !== false));
+    llenar(nodo, nodo);
     return nodo;
   }
 
@@ -143,9 +149,10 @@
     for (const { name, value } of [...nuevo.attributes]) if (name !== 'style' && viejo.getAttribute(name) !== value) viejo.setAttribute(name, value);
     for (const { name } of [...viejo.attributes]) if (name !== 'style' && name !== 'open' && !nuevo.hasAttribute(name)) viejo.removeAttribute(name);
     if (viejo.style.cssText !== nuevo.style.cssText) viejo.style.cssText = nuevo.style.cssText;
-    viejo.onclick = nuevo.onclick;
-    if (nuevo.dibujo) { viejo.dibujo = nuevo.dibujo; return; }
+    for (const propia of PROPIAS) viejo[propia] = nuevo[propia];
+    if (nuevo.dibujo) return;
     igualarHijos(viejo, [...nuevo.childNodes]);
+    llenar(viejo, nuevo);
   }
 
   // Los hijos con data-clave se reconocen por ella: al quitar uno, los demás no se vuelven a animar.
@@ -177,6 +184,29 @@
     return devices.sort((a, b) => a.num - b.num);
   }
 
+  // Un aviso breve abajo, que se va solo o con «Entendido».
+  let cierre = null;
+  function avisar(texto) {
+    document.getElementById('aviso')?.remove();
+    clearTimeout(cierre);
+    const cerrar = () => document.getElementById('aviso')?.remove();
+    document.body.append(h('p.aviso-breve', { id: 'aviso', role: 'status' }, h('span', null, texto), h('button', { onclick: cerrar }, 'Entendido')));
+    cierre = setTimeout(cerrar, 9000);
+  }
+
+  // Copia un texto. Sin HTTPS el navegador no ofrece el portapapeles: se usa el camino antiguo.
+  async function copiar(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* Se intenta abajo */ }
+    const caja = h('textarea.solo-lector', { readonly: true });
+    caja.value = texto;
+    (document.querySelector('dialog[open]') || document.body).append(caja);
+    caja.select();
+    let bien = false;
+    try { bien = document.execCommand('copy'); } catch (e) { /* No se puede */ }
+    caja.remove();
+    return bien;
+  }
+
   // Salvapantallas: si nadie toca nada por un rato, el panel pasa solo al modo pared.
   const MINUTOS_REPOSO = 3;
   function reposo(puede) {
@@ -192,6 +222,6 @@
 
   window.Monitor = {
     TZ, POLL_SECONDS, STATES, el, svg, json, number, decimals, label, short, esInvalida, readings, context, name,
-    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, reposo,
+    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, avisar, copiar, reposo,
   };
 })();

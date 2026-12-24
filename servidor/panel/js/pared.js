@@ -2,8 +2,8 @@
 // Modo pared: recorre solo la vista general, cada edificio y las últimas 24 horas.
 // Al mover el mouse vuelve suavemente a la general y espera; se puede elegir una escena abajo o con
 // las flechas. Tras un minuto sin tocar nada retoma el recorrido. Esc o el botón vuelven al panel.
-// Con ?nodos=ID,ID muestra solo esos nodos.
-const M = window.Monitor, D = window.Datos, A = window.Dibujos;
+// Recorre lo que este equipo eligió en «Viendo». Con ?nodos=ID,ID muestra solo esos nodos.
+const M = window.Monitor, D = window.Datos, A = window.Dibujos, V = window.Viendo;
 const { h } = M, { num, enPunto } = D;
 const $ = id => document.getElementById(id);
 const ESCENA = 14000, ESPERA = 60000, FUNDIDO = 420, POCOS = 4;
@@ -13,12 +13,12 @@ let nodos = [], recibidos = null, llegada = 0, sinPanel = null, actual = 'genera
 
 const vivo = (q, c) => q.e === 'sin' ? null : q[c];
 const linea = (d, clase) => h('svg:path.' + clase, { d, 'vector-effect': 'non-scaling-stroke' });
-const especie = q => A.ESPECIES[q.edificio.especie % A.ESPECIES.length];
+const especie = q => A.ESPECIES[q.dibujo];
 const arteDe = (q, clase, filas) => A.arte(clase, t => especie(q)(t + q.d.num * 3, filas * 2, filas, q.energia, true));
 
 function leer() {
   const suyos = fijos.length ? nodos.filter(d => fijos.some(f => f === d._id || f === d.nodo || f === d.alias)) : nodos;
-  const lista = D.leer(suyos, (performance.now() - llegada) / 1000), eds = D.edificios(lista);
+  const todos = D.leer(suyos, (performance.now() - llegada) / 1000), edsTodos = D.edificios(todos), lista = fijos.length ? todos : V.visibles(todos), eds = D.soloDe(edsTodos, lista);
   // Un solo grupo sin nombre es lo mismo que la general: no necesita escena propia.
   const escenas = [{ clave: 'general', nombre: 'General' }, ...(eds.length > 1 || eds[0] && !eds[0].sinNombre ? eds.map((b, i) => ({ clave: 'edificio-' + b.clave, nombre: i ? b.letra : b.nombre, largo: b.nombre, edificio: b })) : []), { clave: 'horas', nombre: '24 horas' }];
   return { lista, eds, escenas, tab: D.tabla(lista, 0) };
@@ -41,7 +41,7 @@ function edificio(b, { tab }) {
   const v = D.conSenal(b.nodos), malos = b.nodos.filter(q => q.mal), n = b.nodos.length;
   const relieves = [['pH en 24 horas', 'ph', ''], ['Temperatura', 'temp', ' °C']].map(([nombre, c, u]) => ({ nombre, u, m: tab.extremos(b.nodos, c), s: Array.from({ length: 24 }, (_, a) => tab.promedio(b.nodos, 23 - a, c)) }));
   return {
-    arte: t => A.ESPECIES[b.especie % A.ESPECIES.length](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre,
+    arte: t => A.ESPECIES[b.dibujo](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre,
     sub: malos.length ? malos.slice(0, 2).map(q => q.nombre + ': ' + D.enMinuscula(q.corto)).join('. ') : n === 1 ? 'Su nodo está bien' : 'Los ' + n + ' nodos están bien',
     cuerpo: h('div.p-escena-edificio', null,
       h('div.p-numeros', null, h('span', null, num(D.media(v, 'ph')), h('small', null, 'pH')), h('span', null, num(D.media(v, 'temp')), h('small', null, '°C'))),
@@ -52,7 +52,7 @@ function edificio(b, { tab }) {
 
 function horas({ lista, tab }) {
   const deDia = D.esDeDia(Date.now()), vivos = D.conSenal(lista), eje = tab.de(lista[0]);
-  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.media(vivos, c), ...D.curvasDia(tab, lista, lista, c, m) })), aparte = curvas[0].aparte, sinContar = [...new Set(curvas.flatMap(g => g.dudosos))];
+  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.media(vivos, c), ...D.curvasDia(tab, lista, lista, c, m, false) })), aparte = [...new Set(curvas.flatMap(g => g.aparte))], porRango = aparte.every(q => q.rangos.ph || q.rangos.temp), sinContar = [...new Set(curvas.flatMap(g => g.dudosos))];
   return {
     cielo: deDia ? 'lima' : 'oceano', arte: t => (deDia ? A.sol : A.luna)(t, 128, 64, 1, !deDia), tamano: 'sol', titulo: 'Las últimas 24 horas',
     cuerpo: h('div.p-horas', null, curvas.map(g => h('div.p-curva', null,
@@ -61,7 +61,7 @@ function horas({ lista, tab }) {
         h('div.p-lienzo', null, g.vacio ? h('p', null, 'Sin datos todavía') : h('svg:svg.curva', { viewBox: '0 0 240 100', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.nombre + ' de todos los nodos en las últimas 24 horas' }, h('svg:path.franja', { d: g.franja }), linea(g.linea, 'linea'), linea(g.suelto, 'suelto')),
           g.aparte.length > 0 && h('span.nombre-suelto', { estilo: { top: g.altoSuelto } }, g.aparte[0].nombre))))),
       h('div.p-pie-horas', null, h('div.eje', null, [23, 18, 12, 6, 0].map(k => h('span', { estilo: k ? { left: (23 - k) / 24 * 100 + '%' } : { right: '0' } }, k ? enPunto(eje[k].t) : 'Ahora'))),
-        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], ['franja', 'Del mínimo al máximo' + (lista.length > 1 && (aparte.length || sinContar.length) ? ' de los demás' : '')], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + ', lejos del resto'], sinContar.length > 0 && ['nota', 'Sin contar ' + (sinContar.length > 2 ? sinContar.length + ' nodos' : sinContar.map(q => q.nombre).join(' y ')) + ', con mediciones dudosas']].filter(Boolean).map(([c, t]) => h('span.' + c, null, c !== 'nota' && h('i'), t))))),
+        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], ['franja', 'Del mínimo al máximo' + (lista.length > 1 && (aparte.length || sinContar.length) ? ' de los demás' : '')], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + (porRango ? ', fuera de su rango' : ', lejos del resto')], sinContar.length > 0 && ['nota', 'Sin contar ' + (sinContar.length > 2 ? sinContar.length + ' nodos' : sinContar.map(q => q.nombre).join(' y ')) + ', con mediciones dudosas']].filter(Boolean).map(([c, t]) => h('span.' + c, null, c !== 'nota' && h('i'), t))))),
   };
 }
 
@@ -116,11 +116,15 @@ window.addEventListener('pointermove', e => { if (punto && Math.hypot(e.clientX 
 window.addEventListener('pointerdown', e => { if (!e.target.closest('button, a')) tocar(); });
 window.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'Escape') location.href = '/';
+  if (e.key === 'Escape') volver();
   else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); mover(e.key === 'ArrowRight' ? 1 : -1); }
   else if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') esperar();
   else if (e.key.length === 1 || e.key.startsWith('Arrow')) tocar();
 });
+
+// Al panel se vuelve donde estaba. La tele abre directo aquí: desde ahí se va a la vista general.
+function volver() { if (document.referrer.startsWith(location.origin + '/') && history.length > 1) history.back(); else location.href = '/'; }
+document.querySelector('.p-volver').onclick = e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); volver(); };
 
 async function actualizar() {
   try {

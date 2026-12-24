@@ -5,7 +5,7 @@ de cada medida. Aquí se calcula esa recta a partir de soluciones de referencia,
 se registra cómo se obtuvo y se comprueba que el nodo la haya aceptado.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import math
 
 from .almacen import AlmacenSQLite
@@ -16,6 +16,8 @@ MAXIMO_HISTORIAL = 200
 MUESTRAS_ESTABLE = 6          # 12 segundos a una muestra cada 2 s
 SEGUNDOS_VIVO = 12            # Sin muestras en este tiempo, el nodo ya no está calibrando
 R2_MINIMO = 0.99
+DIAS_RECORDATORIO = 30        # Si nadie eligió otro plazo; 0 = no recordar
+FORMATO_ID = 'cal-%Y%m%d-%H%M%S'
 
 # Cuánto puede moverse el valor para darlo por quieto, y diferencia aceptable al ajustar.
 TOLERANCIAS = {
@@ -130,6 +132,38 @@ def resumir_vivo(vivo: dict | None, *, ahora: datetime | None = None) -> dict:
             'serie': [(m['mediciones'].get(metrica) or {}).get('valor') for m in muestras],
         }
     return {'activo': activo, 'restan_seg': muestras[-1].get('restan_seg'), 'medidas': medidas}
+
+
+def fecha_de_calibracion(identificador: str) -> datetime | None:
+    """Cuándo se hizo una calibración: su identificador es la fecha en UTC."""
+    try:
+        return datetime.strptime(identificador, FORMATO_ID).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def resumir_calibraciones(ajustes: dict | None) -> dict | None:
+    """Qué tan al día está cada medida. None: el nodo no se puede calibrar desde el panel."""
+    if not ajustes or not ajustes.get('calibraciones'):
+        return None
+    resumen = {}
+    for metrica, c in ajustes['calibraciones'].items():
+        fecha = fecha_de_calibracion(c['id'])
+        resumen[metrica] = {
+            'calibrada': bool(c['id']), 'valida': c['valida'], 'fecha': a_iso(fecha) if fecha else None,
+        }
+    return resumen
+
+
+def calibraciones_vencidas(equipo: dict, ajustes: dict | None, ahora: datetime) -> dict[str, int]:
+    """{medida: días desde que se calibró}, solo de las que ya pasaron su plazo de recordatorio."""
+    plazos, vencidas = equipo.get('recordar_calibracion') or {}, {}
+    for metrica, c in (resumir_calibraciones(ajustes) or {}).items():
+        plazo = plazos.get(metrica, DIAS_RECORDATORIO)
+        dias = (ahora - parsear_iso(c['fecha'])).days if c['fecha'] else None
+        if plazo and dias is not None and dias >= plazo:
+            vencidas[metrica] = dias
+    return vencidas
 
 
 def validar_ajustes(datos: dict) -> dict:

@@ -398,3 +398,9 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Tele:** modo pared a pantalla completa con `scripts/modo_kiosko.sh`.
 - **`lab-pc`:** fuera de servicio; se conserva para compilar firmware y por sus respaldos.
 - **Siguiente paso:** ver «Punto de reanudación actual».
+
+### 2026-12-23 — Panel para que cualquier persona lo use sola
+- **Viendo:** cada equipo recuerda qué edificios y nodos mostrar, en todas las secciones y en el modo pared. **Volver** regresa al lugar exacto de donde se vino.
+- **Calibrar:** lista de a qué nodos les toca y guía paso a paso, también desde el teléfono. Avisos de calibración vencida y de cultivo fuera de su rango.
+- **Configurar:** cultivo, dibujo y rango sano de cada nodo. **Historial:** fechas a elección, rango sano, lo que destaca y descarga para Excel.
+- **Tele:** `scripts/modo_kiosko.sh` usa un perfil propio para recordar lo elegido. *(Falta comprobarlo en la Pi.)*

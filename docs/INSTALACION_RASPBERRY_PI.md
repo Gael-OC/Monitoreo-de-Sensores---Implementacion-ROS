@@ -247,7 +247,7 @@ echo '$HOME/microalgas/scripts/modo_kiosko.sh >/dev/null 2>&1 &' >> ~/.config/la
 
 *(Ajusta la ruta si clonaste el proyecto en otra carpeta; en `microalgas-pi` es `~/microalgas-v2`.)*
 
-[`scripts/modo_kiosko.sh`](../scripts/modo_kiosko.sh) espera a que el panel responda, abre el modo pared y lo vuelve a abrir si el navegador se cierra. Necesita Chromium (`sudo apt install -y chromium`).
+[`scripts/modo_kiosko.sh`](../scripts/modo_kiosko.sh) espera a que el panel responda, abre el modo pared y lo vuelve a abrir si el navegador se cierra. La tele recuerda lo elegido en **Viendo**: usa un perfil propio en `~/.config/microalgas-tele`. Necesita Chromium (`sudo apt install -y chromium`).
 
 Para volver al escritorio:
 

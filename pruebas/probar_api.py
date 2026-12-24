@@ -1,6 +1,8 @@
 """Pruebas de API FastAPI (modo gateway y modo central), panel, CSV y simulador."""
 
+import csv
 from datetime import datetime, timedelta, timezone
+import io
 from pathlib import Path
 import re
 import tempfile
@@ -112,3 +114,71 @@ class PruebasAPI(unittest.TestCase):
                 'gateway': 'otro-rpi', 'nodo': 'AA11', 'resolucion': 'hora',
             })
             self.assertEqual(r_hora.status_code, 200)
+
+    def test_cultivo_rango_y_recordatorio_de_cada_nodo(self):
+        almacen = AlmacenSQLite(self.ruta)
+        poblar_simulacion(almacen, gateway='lab-pc', cantidad=1, horas_previas=0)
+        cliente = TestClient(crear_app(_cfg(self.ruta), publicador_orden=lambda *_: None))
+        url = '/api/v1/nodos/lab-pc/SIM000000001'
+
+        guardado = cliente.patch(url, json={
+            'cultivo': 'Chlorella', 'dibujo': 'esfera', 'rango_ph': [7, 8.4],
+            'recordar_calibracion': {'ph': 15},
+        }).json()
+        self.assertEqual((guardado['cultivo'], guardado['rango_ph']), ('Chlorella', [7, 8.4]))
+        # Cada medida tiene su plazo: cambiar una no borra la otra.
+        cliente.patch(url, json={'recordar_calibracion': {'temperatura': 0}})
+        nodo = cliente.get('/api/v1/nodos').json()['nodos'][0]
+        self.assertEqual(nodo['recordar_calibracion'], {'ph': 15, 'temperatura': 0})
+        self.assertIsNone(nodo['calibraciones'], 'Sin firmware 2.2.0 no se puede calibrar desde el panel')
+
+        # null borra el rango, y lo que no se envía queda igual.
+        self.assertIsNone(cliente.patch(url, json={'rango_ph': None, 'alias': None}).json()['rango_ph'])
+        nodo = cliente.get('/api/v1/nodos').json()['nodos'][0]
+        self.assertEqual((nodo['cultivo'], nodo['alias']), ('Chlorella', 'Estanque 01'))
+
+        for malo in ({'rango_ph': [8, 7]}, {'rango_ph': [7]}, {'rango_ph': [7, 15]}, {'dibujo': 'pez'},
+                     {'recordar_calibracion': {'ph': 999}}, {'recordar_calibracion': {'P H': 3}}):
+            with self.subTest(malo=malo):
+                self.assertEqual(cliente.patch(url, json=malo).status_code, 422)
+
+    def test_cambiar_el_nombre_no_toca_el_uso_de_las_horas_atrasadas(self):
+        almacen = AlmacenSQLite(self.ruta)
+        antes = almacen.actualizar_equipo('lab-pc', 'AA11', {'contexto': 'cultivo'})
+        despues = almacen.actualizar_equipo('lab-pc', 'AA11', {'alias': 'Tótem 9', 'cultivo': 'Espirulina'})
+        self.assertGreater(despues['actualizado_en'], antes['actualizado_en'])
+        self.assertEqual(despues['contexto_desde'], antes['actualizado_en'])
+        self.assertGreater(almacen.actualizar_equipo('lab-pc', 'AA11', {'contexto': 'prueba_en_seco'})['contexto_desde'],
+                           antes['actualizado_en'])
+
+    def test_abrir_el_panel_renueva_lo_elegido_en_el_equipo(self):
+        cliente = TestClient(crear_app(_cfg(self.ruta), publicador_orden=lambda *_: None))
+        elegido = 'e=edificio+a&pista=0'
+        for pagina in ('/', '/nodos', '/historial', '/pared'):
+            puesta = cliente.get(pagina, headers={'Cookie': f'microalgas_equipo={elegido}'}).headers.get('set-cookie', '')
+            self.assertIn(f'microalgas_equipo={elegido};', puesta, pagina)
+            self.assertIn('Max-Age=31536000', puesta)
+            self.assertIn('SameSite=Lax', puesta)
+        # Sin nada elegido, fuera de las páginas o con algo raro, no se toca la cookie.
+        cliente.cookies.clear()
+        self.assertNotIn('set-cookie', cliente.get('/').headers)
+        self.assertNotIn('set-cookie', cliente.get('/api/v1/nodos', headers={'Cookie': f'microalgas_equipo={elegido}'}).headers)
+        self.assertNotIn('set-cookie', cliente.get('/', headers={'Cookie': 'microalgas_equipo=<script>'}).headers)
+
+    def test_descarga_para_excel_de_varios_nodos(self):
+        almacen = AlmacenSQLite(self.ruta)
+        poblar_simulacion(almacen, gateway='lab-pc', cantidad=2, horas_previas=1)
+        almacen.actualizar_equipo('lab-pc', 'SIM000000001', {'alias': '=1+1', 'cultivo': 'Chlorella'})
+        cliente = TestClient(crear_app(_cfg(self.ruta), publicador_orden=lambda *_: None))
+        r = cliente.get('/api/v1/exportar.csv', params={
+            'nodos': 'lab-pc:SIM000000001,lab-pc:SIM000000002', 'formato': 'excel',
+        })
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('microalgas_2_nodos.csv', r.headers['content-disposition'])
+        filas = list(csv.DictReader(io.StringIO(r.text.lstrip('\ufeff')), delimiter=';'))
+        self.assertEqual({f['Código'] for f in filas}, {'lab-pc:SIM000000001', 'lab-pc:SIM000000002'})
+        self.assertEqual(filas[0]['Nodo'], "'=1+1")
+        self.assertRegex(filas[0]['Fecha'], r'^\d\d-\d\d-\d{4} \d\d:00$')
+        self.assertRegex(filas[0]['pH'], r'^\d+(,\d+)?$')
+        self.assertLessEqual(float(filas[0]['pH mín.'].replace(',', '.')), float(filas[0]['pH máx.'].replace(',', '.')))
+        self.assertEqual(cliente.get('/api/v1/exportar.csv').status_code, 422)

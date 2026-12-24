@@ -13,18 +13,21 @@ from datetime import datetime, timedelta
 import json
 import io
 import logging
+import math
 from pathlib import Path
+import re
 import threading
 import time
-from typing import Literal
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from .almacen import AlmacenSQLite
-from .calibracion import RegistroCalibracion, calcular, resumir_vivo
+from .almacen import AlmacenSQLite, fechar_contexto
+from .calibracion import FORMATO_ID, RegistroCalibracion, calcular, resumir_calibraciones, resumir_vivo
 from .configuracion import Configuracion, cargar_configuracion
 from .modelo import a_iso, ahora_utc, parsear_iso
 from .recolector import leer_estado_recolector
@@ -40,6 +43,32 @@ class ActualizacionEquipo(BaseModel):
     contexto: Literal['cultivo', 'prueba_en_seco', 'calibracion', 'sin_definir'] | None = None
     intervalo_esperado_seg: int | None = Field(default=None, ge=1, le=86400)
     calibracion: str | None = Field(default=None, min_length=1, max_length=48)
+    # Qué se cultiva y entre qué valores está sano: lo escribe cada persona para su cepa.
+    cultivo: str | None = Field(default=None, max_length=80)
+    dibujo: Literal['esfera', 'espiral', 'diatomea', 'volvox', 'cuarteto', 'nadadora'] | None = None
+    rango_ph: list[float] | None = Field(default=None, min_length=2, max_length=2)
+    rango_temperatura: list[float] | None = Field(default=None, min_length=2, max_length=2)
+    # Días para volver a calibrar cada medida; 0 = no recordar.
+    recordar_calibracion: dict[
+        Annotated[str, Field(pattern=r'^[a-z_]{1,32}$')], Annotated[int, Field(ge=0, le=365)]
+    ] | None = Field(default=None, max_length=16)
+
+    @field_validator('rango_ph', 'rango_temperatura')
+    @classmethod
+    def rango_ordenado(cls, rango, info):
+        if rango is None:
+            return rango
+        minimo, maximo = (0, 14) if info.field_name == 'rango_ph' else (-10, 100)
+        if not all(math.isfinite(v) and minimo <= v <= maximo for v in rango) or rango[0] >= rango[1]:
+            raise ValueError('El primer valor del rango debe ser menor que el segundo')
+        return rango
+
+    def cambios(self) -> dict:
+        """Solo lo que se envió. Un rango o un dibujo enviado como null se borra."""
+        return {
+            c: v for c, v in self.model_dump(exclude_unset=True).items()
+            if v is not None or c in {'rango_ph', 'rango_temperatura', 'dibujo'}
+        }
 
 
 class OrdenNodo(BaseModel):
@@ -88,6 +117,88 @@ def _publicar_orden_mqtt(config: Configuracion, gateway: str, nodo: str, orden: 
     finally:
         cliente.loop_stop()
         cliente.disconnect()
+
+
+PAGINAS = frozenset({'/', '/nodos', '/historial', '/pared'})
+COOKIE_EQUIPO = 'microalgas_equipo'  # La escribe panel/js/viendo.js
+COOKIE_VALIDA = re.compile(r'[A-Za-z0-9%&=+._*~-]{1,3800}')
+
+
+# ---------- Descargas ----------
+def _seguro(celda):
+    """Evita inyección de fórmulas en Excel/Calc incluso en texto."""
+    return "'" + celda if isinstance(celda, str) and celda.startswith(('=', '+', '-', '@', '\t', '\r')) else celda
+
+
+def escribir_csv(flujo, series, modo: str) -> None:
+    """Una fila por medida, en UTC y con punto decimal: para programas y análisis."""
+    escritor = csv.writer(flujo)
+    escritor.writerow([
+        'fecha_utc', 'gateway', 'nodo', 'contexto', 'modo',
+        'sensor', 'valor', 'unidad', 'calidad', 'error',
+        'minimo', 'maximo', 'muestras', 'errores_hora', 'fecha_puntual_utc',
+    ])
+    for gateway, nodo, filas in series:
+        for fila, vista in filas:
+            resumen = fila.get('resumen') or {}
+            for nombre in sorted(set(vista['mediciones']) | set(resumen)):
+                m = vista['mediciones'].get(nombre, {})
+                s = resumen.get(nombre, {})
+                escritor.writerow([_seguro(c) for c in (
+                    fila.get('timestamp', ''), gateway, nodo, fila.get('contexto', ''), modo, nombre,
+                    m.get('valor', ''), m.get('unidad', s.get('unidad', '')),
+                    m.get('calidad', s.get('calidad', 'sin_calibrar')), m.get('error', '') or '',
+                    s.get('minimo', ''), s.get('maximo', ''), s.get('conteo', 1 if m else 0),
+                    s.get('errores', 0), fila.get('puntual_recibido_en', '') or '',
+                )])
+
+
+MEDIDAS = {
+    'ph': 'pH', 'temperatura': 'Temperatura', 'conductividad': 'Conductividad', 'salinidad': 'Salinidad',
+    'tds': 'Sólidos disueltos', 'orp': 'Potencial redox', 'oxigeno': 'Oxígeno disuelto',
+    'gravedad_especifica': 'Gravedad específica',
+}
+USOS = {
+    'cultivo': 'En cultivo', 'prueba_en_seco': 'Prueba en seco',
+    'calibracion': 'Calibración', 'sin_definir': 'Sin definir',
+}
+
+
+def escribir_excel(flujo, series, equipos: dict, zona_horaria: str, *, con_extremos: bool) -> None:
+    """Una fila por fecha y nodo, en hora local, como la abre un Excel en español (; y coma decimal)."""
+    zona = ZoneInfo(zona_horaria)
+    unidades: dict[str, str] = {}
+    for _, _, filas in series:
+        for _, vista in filas:
+            for nombre, m in vista['mediciones'].items():
+                unidades.setdefault(nombre, m.get('unidad') or '')
+    medidas = [m for m in MEDIDAS if m in unidades] + sorted(m for m in unidades if m not in MEDIDAS)
+
+    def numero(valor):
+        return '' if valor is None else f'{valor:.3f}'.rstrip('0').rstrip('.').replace('.', ',')
+
+    escritor = csv.writer(flujo, delimiter=';')
+    encabezado = ['Fecha', 'Nodo', 'Edificio', 'Cultivo', 'Uso']
+    for medida in medidas:
+        nombre, unidad = MEDIDAS.get(medida, medida), unidades[medida]
+        encabezado.append(nombre + (f' ({unidad})' if unidad and unidad != 'pH' else ''))
+        if con_extremos:
+            encabezado += [f'{nombre} mín.', f'{nombre} máx.']
+    escritor.writerow(encabezado + ['Lecturas', 'Código'])
+    for gateway, nodo, filas in series:
+        equipo = equipos.get(f'{gateway}:{nodo}', {})
+        quien = [_seguro(equipo.get('alias') or nodo), _seguro(equipo.get('ubicacion') or ''), _seguro(equipo.get('cultivo') or '')]
+        for fila, vista in filas:
+            if not vista['mediciones'] or not fila.get('timestamp'):
+                continue
+            renglon = [parsear_iso(fila['timestamp']).astimezone(zona).strftime('%d-%m-%Y %H:%M'), *quien,
+                       USOS.get(fila.get('contexto'), fila.get('contexto') or '')]
+            for medida in medidas:
+                renglon.append(numero(vista['mediciones'].get(medida, {}).get('valor')))
+                if con_extremos:
+                    s = (fila.get('resumen') or {}).get(medida) or {}
+                    renglon += [numero(s.get('minimo')), numero(s.get('maximo'))]
+            escritor.writerow(renglon + [fila.get('total_muestras', 1), f'{gateway}:{nodo}'])
 
 
 def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> FastAPI:
@@ -139,6 +250,11 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         )
         es_api = request.url.path.startswith('/api/') or request.url.path == '/salud'
         respuesta.headers['Cache-Control'] = 'no-store' if es_api else 'no-cache'
+        # Lo que cada equipo eligió ver vive en su cookie. Se renueva al abrir una página: Safari borra
+        # a los 7 días las que escribe el propio navegador, pero no las que envía el servidor.
+        recuerdo = request.cookies.get(COOKIE_EQUIPO, '')
+        if request.url.path in PAGINAS and COOKIE_VALIDA.fullmatch(recuerdo):
+            respuesta.headers.append('Set-Cookie', f'{COOKIE_EQUIPO}={recuerdo}; Max-Age=31536000; Path=/; SameSite=Lax')
         return respuesta
 
     def combinar(tipo: str, consulta: dict | None = None) -> list[dict]:
@@ -261,6 +377,7 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
     def listar_nodos():
         equipos = {d['_id']: d for d in combinar('equipos')}
         ultimas = {d['_id']: d for d in combinar('ultima_lectura')}
+        ajustes = almacen.estados('ajustes:') if almacen is not None else {}
         lista = []
         for clave in sorted(equipos.keys() | ultimas.keys()):
             meta = dict(equipos.get(clave, {'_id': clave, 'alias': clave, 'ubicacion': ''}))
@@ -279,6 +396,7 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
                     calibrando_en
                     and (ahora_utc() - parsear_iso(calibrando_en)).total_seconds() <= SEGUNDOS_CALIBRANDO
                 ),
+                calibraciones=resumir_calibraciones(ajustes.get(clave)),
                 ultima=ultima,
                 edad_segundos=edad,
                 reciente=(edad is not None and edad <= limite),
@@ -292,12 +410,16 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         conocidos = {d['_id']: d for d in combinar('equipos')}
         if clave not in conocidos:
             raise HTTPException(404, 'Nodo desconocido')
-        cambios = cambio.model_dump(exclude_none=True)
+        cambios = cambio.cambios()
         if not cambios:
             return conocidos[clave]
+        if 'recordar_calibracion' in cambios:
+            previos = conocidos[clave].get('recordar_calibracion') or {}
+            cambios['recordar_calibracion'] = {**previos, **cambios['recordar_calibracion']}
         if almacen is not None and gateway == cfg.id_gateway:
             return almacen.actualizar_equipo(gateway, nodo_id, cambios)
         doc = dict(conocidos[clave], **cambios, actualizado_en=a_iso(ahora_utc()), _revision=f'{time.time_ns():020d}')
+        fechar_contexto(conocidos[clave], doc)
         try:
             atlas.subir_documento('equipos', doc)
         except Exception:
@@ -331,7 +453,7 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         registro = RegistroCalibracion(almacen, gateway, nodo_id)
         ajustes = registro.ajustes()
         if not ajustes:
-            raise HTTPException(409, 'Este nodo todavía no se puede calibrar desde el panel: necesita el firmware 2.2.0 o posterior')
+            raise HTTPException(409, 'Este nodo todavía no se calibra desde aquí: necesita la versión 2.2.0 o más nueva de su programa')
         return registro, ajustes
 
     def recta_de(ajustes: dict, datos: CalculoCalibracion) -> dict:
@@ -370,7 +492,7 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         registro, ajustes = registro_de(gateway, nodo)
         recta = recta_de(ajustes, datos)
         ahora = ahora_utc()
-        identificador = f'cal-{ahora:%Y%m%d-%H%M%S}'
+        identificador = ahora.strftime(FORMATO_ID)
         enviar = {'id': identificador, **{c: recta[c] for c in ('metrica', 'pendiente', 'intercepto', 'valida')}}
         mandar(gateway, registro.nodo, {'accion': 'calibrar', 'id_orden': identificador, **enviar})
         registro.anotar({**recta, 'id': identificador, 'guardada_en': a_iso(ahora), 'nota': datos.nota.strip()})
@@ -414,56 +536,37 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
 
     @app.get('/api/v1/exportar.csv')
     def exportar_csv(
-        gateway: str,
-        nodo: str,
+        gateway: str | None = None,
+        nodo: str | None = None,
+        nodos: str | None = Query(default=None, max_length=4000, description='Varios nodos: gateway:nodo,gateway:nodo'),
         inicio: datetime | None = None,
         fin: datetime | None = None,
         resolucion: Literal['hora', 'minuto'] = 'hora',
         modo: Literal['resumen', 'puntual'] = 'resumen',
         contexto: Literal['cultivo', 'prueba_en_seco', 'calibracion', 'sin_definir'] | None = None,
+        formato: Literal['csv', 'excel'] = 'csv',
     ):
-        filas = seleccionar_historial(gateway, nodo, inicio, fin, resolucion, contexto)
+        pares = [tuple(p.rsplit(':', 1)) for p in (nodos or '').split(',') if ':' in p]
+        if gateway and nodo:
+            pares.insert(0, (gateway, nodo))
+        pares = list(dict.fromkeys((g.strip(), n.strip().upper()) for g, n in pares))
+        if not 1 <= len(pares) <= 20:
+            raise HTTPException(422, 'Elige entre 1 y 20 nodos para descargar')
+        series = [
+            (g, n, [(f, presentar(f, resolucion, modo)) for f in seleccionar_historial(g, n, inicio, fin, resolucion, contexto)])
+            for g, n in pares
+        ]
         flujo = io.StringIO(newline='')
-        escritor = csv.writer(flujo)
-        escritor.writerow([
-            'fecha_utc', 'gateway', 'nodo', 'contexto', 'modo',
-            'sensor', 'valor', 'unidad', 'calidad', 'error',
-            'minimo', 'maximo', 'muestras', 'errores_hora', 'fecha_puntual_utc',
-        ])
-        for fila in filas:
-            vista = presentar(fila, resolucion, modo)
-            resumen = fila.get('resumen') or {}
-            nombres = sorted(set(vista['mediciones']) | set(resumen))
-            for nombre in nombres:
-                m = vista['mediciones'].get(nombre, {})
-                s = resumen.get(nombre, {})
-                celdas = [
-                    fila.get('timestamp', ''),
-                    gateway,
-                    nodo.upper(),
-                    fila.get('contexto', ''),
-                    modo if resolucion == 'hora' else 'minuto',
-                    nombre,
-                    m.get('valor', ''),
-                    m.get('unidad', s.get('unidad', '')),
-                    m.get('calidad', s.get('calidad', 'sin_calibrar')),
-                    m.get('error', '') or '',
-                    s.get('minimo', ''),
-                    s.get('maximo', ''),
-                    s.get('conteo', 1 if m else 0),
-                    s.get('errores', 0),
-                    fila.get('puntual_recibido_en', '') or '',
-                ]
-                # Evita inyección de fórmulas en Excel/Calc incluso en texto.
-                seguras = [
-                    "'" + c if isinstance(c, str) and c.startswith(('=', '+', '-', '@', '\t', '\r')) else c
-                    for c in celdas
-                ]
-                escritor.writerow(seguras)
+        if formato == 'excel':
+            equipos = {d['_id']: d for d in combinar('equipos')}
+            escribir_excel(flujo, series, equipos, cfg.zona_horaria, con_extremos=resolucion == 'hora' and modo == 'resumen')
+        else:
+            escribir_csv(flujo, series, modo if resolucion == 'hora' else 'minuto')
+        nombre = re.sub(r'[^\w-]', '', pares[0][1]) if len(pares) == 1 else f'{len(pares)}_nodos'
         return Response(
             '\ufeff' + flujo.getvalue(),
             media_type='text/csv',
-            headers={'Content-Disposition': f'attachment; filename="microalgas_{nodo.upper()}.csv"'},
+            headers={'Content-Disposition': f'attachment; filename="microalgas_{nombre}.csv"'},
         )
 
     return app
