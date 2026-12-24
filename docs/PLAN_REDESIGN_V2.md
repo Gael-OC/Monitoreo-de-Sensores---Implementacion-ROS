@@ -6,12 +6,12 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-23`. **La Raspberry Pi 400 `microalgas-pi` reemplazó a `lab-pc`.** Accesos, cuidados y estado de los nodos: [`AGENTS.md`](../AGENTS.md).
+- **Última actualización:** `2026-12-24`. **La Raspberry Pi 400 `microalgas-pi` reemplazó a `lab-pc`.** Accesos, cuidados y estado de los nodos: [`AGENTS.md`](../AGENTS.md).
 - **Próximo paso:**
   1. Calibrar desde el panel la temperatura de Tótem 02 Lab y el Multiparámetro.
   2. Revisar la sonda de temperatura de Tótem 1 (`3137 mV`) y después calibrarlo.
   3. Pasar cada nodo calibrado a «En cultivo» y decidir qué hacer con los datos de prueba (`7.2` y `7.3`).
-  4. Reiniciar la Pi y comprobar que la tele abra sola el modo pared.
+  4. Escribir el cultivo y el rango sano de cada nodo en **Configurar**.
   5. Pendiente de hardware: `CC7B5CF1E3CC` (`4.6`) y los **ADS1115** (`4.7`).
 
 ### Estado anterior en `lab-pc` (histórico, 2026-12-21)
@@ -269,7 +269,7 @@ Monitoreo-Microalgas/
 > **Criterio de término:** una Raspberry Pi recién instalada muestra sus nodos en vivo en el monitor portátil, los sube a MongoDB Atlas y el dashboard central muestra todos los puntos a la vez con filtro por usuario/estanque.
 
 - [x] `5.1` Servidor v2 funcionando en una Raspberry Pi 400 (RPi OS 64-bit). Conserva `ID_GATEWAY=lab-pc` porque reemplaza a ese equipo.
-- [~] `5.2` `scripts/modo_kiosko.sh` muestra `/pared` en la tele. *(Falta comprobar el arranque solo tras un reinicio.)*
+- [x] `5.2` `scripts/modo_kiosko.sh` muestra `/pared` en la tele y se abre solo al encender la Pi (comprobado el 2026-12-23).
 - [x] `5.3` Los tres ESP32 conectados al Wi-Fi propio de la Raspberry Pi (`wlan0`).
 - [ ] `5.4` Documentar y probar el despliegue del **modo central** de `servidor.py` (con control de acceso si sale fuera de Tailscale) leyendo solo MongoDB Atlas (`equipos`, `ultima_lectura`, `horas`), verificando selección de subconjuntos de hasta 20+ nodos o todos.
 - [ ] `5.5` Validar en terreno `docs/INSTALACION_RASPBERRY_PI.md` (guía ya redactada; falta cronometrarla en una Raspberry Pi real en <30 minutos).
@@ -403,4 +403,5 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Viendo:** cada equipo recuerda qué edificios y nodos mostrar, en todas las secciones y en el modo pared. **Volver** regresa al lugar exacto de donde se vino.
 - **Calibrar:** lista de a qué nodos les toca y guía paso a paso, también desde el teléfono. Avisos de calibración vencida y de cultivo fuera de su rango.
 - **Configurar:** cultivo, dibujo y rango sano de cada nodo. **Historial:** fechas a elección, rango sano, lo que destaca y descarga para Excel.
-- **Tele:** `scripts/modo_kiosko.sh` usa un perfil propio para recordar lo elegido. *(Falta comprobarlo en la Pi.)*
+- **Tele:** `scripts/modo_kiosko.sh` usa un perfil propio para recordar lo elegido.
+- **Instalado en `microalgas-pi`** ese mismo día, con reinicio: servicios activos, los tres nodos enviando y la tele en modo pared con el perfil nuevo. *(Falta comprobar que recuerde lo elegido en «Viendo» tras otro reinicio.)*
