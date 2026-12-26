@@ -8,4 +8,4 @@
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$RAIZ"
-exec "$RAIZ/.venv/bin/python" -m servidor.mantenimiento respaldar
+exec "$RAIZ/.venv/bin/python" -m servidor.mantenimiento respaldar "$@"

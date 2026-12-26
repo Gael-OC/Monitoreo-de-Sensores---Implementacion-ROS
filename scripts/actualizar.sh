@@ -19,7 +19,7 @@ PUERTO_WEB="$(awk -F= '/^PUERTO_WEB=/{print $2}' "$RAIZ/config/local.env" | tr -
 PUERTO_WEB="${PUERTO_WEB:-8000}"
 
 echo "==> [1/4] Respaldando datos antes de actualizar…"
-sudo -u "$USUARIO" "$RAIZ/scripts/respaldar.sh"
+sudo -u "$USUARIO" "$RAIZ/scripts/respaldar.sh" --tolerar-sin-atlas  # Que la nube falle no impide actualizar.
 
 echo "==> [2/4] Actualizando dependencias Python…"
 sudo -u "$USUARIO" "$RAIZ/.venv/bin/pip" install -q -r "$RAIZ/servidor/requisitos.txt"

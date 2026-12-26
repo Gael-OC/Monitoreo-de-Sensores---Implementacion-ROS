@@ -179,6 +179,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Mantenimiento del sistema Microalgas v2')
     sub = parser.add_subparsers(dest='comando', required=True)
     p_resp = sub.add_parser('respaldar', help='Respalda SQLite y colecciones v2 de Atlas con SHA-256')
+    p_resp.add_argument('--tolerar-sin-atlas', action='store_true', help='Si la nube no responde, respalda solo la base local')
     p_resp.add_argument('--diario', action='store_true', help='Modo automático: tolera falta de Internet y poda')
     sub.add_parser('verificar', help='Revisa integridad y conteos de SQLite local')
     p_reset = sub.add_parser('reiniciar-pruebas', help='Respalda y borra datos de prueba')
@@ -188,7 +189,7 @@ def main() -> None:
     args = parser.parse_args()
     cfg = cargar_configuracion()
     if args.comando == 'respaldar':
-        respaldo_diario(cfg) if args.diario else respaldar(cfg)
+        respaldo_diario(cfg) if args.diario else respaldar(cfg, tolerar_sin_atlas=args.tolerar_sin_atlas)
     elif args.comando == 'verificar':
         raise SystemExit(verificar(cfg))
     elif args.comando == 'reiniciar-pruebas':

@@ -47,6 +47,22 @@ class PruebasRespaldo(unittest.TestCase):
         manifiesto = json.loads((destino / 'SHA256SUMS.json').read_text())
         self.assertIn('microalgas.sqlite3', manifiesto)
 
+    def test_actualizar_respalda_aunque_la_nube_falle(self):
+        from unittest.mock import patch
+        from pymongo.errors import ServerSelectionTimeoutError
+        from servidor import mantenimiento
+
+        cfg = self._cfg(mongo_uri='mongodb://127.0.0.1:1')
+        with patch.object(mantenimiento, 'cargar_configuracion', return_value=cfg), \
+                patch.object(SincronizadorAtlas, 'exportar', side_effect=ServerSelectionTimeoutError('x')):
+            with patch('sys.argv', ['mantenimiento', 'respaldar', '--tolerar-sin-atlas']):
+                mantenimiento.main()
+            # A mano y sin la opción, sigue avisando con un error.
+            with patch('sys.argv', ['mantenimiento', 'respaldar']), self.assertRaises(ServerSelectionTimeoutError):
+                mantenimiento.main()
+        hechos = list((self.raiz / 'respaldos').glob('respaldo-*/SHA256SUMS.json'))
+        self.assertTrue(any('microalgas.sqlite3' in json.loads(h.read_text()) for h in hechos))
+
     def test_poda_conserva_los_mas_nuevos_y_no_toca_lo_ajeno(self):
         carpeta = self.raiz / 'respaldos' / 'diarios'
         dias = [self._falso(carpeta, n) for n in range(1, 6)]
