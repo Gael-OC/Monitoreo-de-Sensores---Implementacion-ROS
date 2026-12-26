@@ -42,7 +42,7 @@ def version_panel() -> str:
     """Cambia cuando cambia algún archivo del panel: así las pantallas abiertas saben que deben recargarse."""
     partes = []
     for ruta in sorted(CARPETA_PANEL.rglob('*')):
-        if ruta.suffix in {'.html', '.css', '.js', '.svg'}:
+        if ruta.suffix in {'.html', '.css', '.js', '.svg', '.woff2'}:
             datos = ruta.stat()
             partes.append(f'{ruta.name}:{datos.st_mtime_ns}:{datos.st_size}')
     return hashlib.sha256('|'.join(partes).encode()).hexdigest()[:12]

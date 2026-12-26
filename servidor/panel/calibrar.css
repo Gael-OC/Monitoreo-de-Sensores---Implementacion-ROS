@@ -185,3 +185,9 @@
   .formulario-pie { position: sticky; bottom: 0; flex-direction: column; align-items: stretch; margin: 0 -20px; padding: 10px 20px 14px; background: #fff; }
   .formulario-pie .nota-estado { flex: none; }
 }
+
+@media (max-width: 385px) {
+  .plazo { grid-template-columns: minmax(0, 1fr); }
+  .sonda-numero { font-size: 72px; }
+  .sonda-meta > :first-child, .sonda-meta .texto { font-size: 14px; }
+}

@@ -3,8 +3,8 @@
    En el teléfono la mitad de color va arriba, el detalle debajo y las secciones quedan al alcance del pulgar. */
 
 /* ---------- Las dos mitades ---------- */
-.mitades { display: flex; height: 100dvh; min-height: 660px; }
-.comparar { display: flex; flex-direction: column; height: 100dvh; min-height: 660px; }
+.mitades { display: flex; height: 100dvh; min-height: 640px; }
+.comparar { display: flex; flex-direction: column; height: 100dvh; min-height: 640px; }
 .mitad { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 0 var(--aire) 34px; background: var(--fondo); color: var(--texto); transition: background-color .24s ease, color .24s ease; }
 .mitad-arte { flex: 1 1 0; min-height: 0; container-type: size; display: grid; place-items: center; animation: cruzar .24s ease-out; }
 .gran { font-size: min(8.4px, 1.86cqi, 1.86cqh); }
@@ -452,3 +452,19 @@
 }
 @media (min-width: 901px) { .descarga.solo-chico { display: none; } }
 @keyframes cruzar { from { opacity: .35; } }
+
+/* Teléfonos angostos, como muchos Android de 360 px. */
+@media (max-width: 385px) {
+  .grafico-cabeza > span { font-size: 14px; letter-spacing: -.01em; white-space: nowrap; }
+  .barra { left: 6px; right: 6px; padding: 6px 4px; }
+  .barra a { font-size: 13px; letter-spacing: -.02em; }
+  .numeros { gap: 8px 22px; }
+  .numero { font-size: 50px; }
+  .numero small { margin-left: 5px; }
+  .mini-datos { gap: 4px; }
+  .mini small { font-size: 13px; letter-spacing: -.02em; }
+  .mini b { font-size: 16.5px; letter-spacing: -.03em; }
+  .periodos { gap: 4px; }
+  .periodos .pastillas { gap: 4px; }
+  .periodos .pastilla { padding: 0 10px; }
+}

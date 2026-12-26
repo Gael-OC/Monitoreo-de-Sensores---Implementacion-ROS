@@ -84,6 +84,7 @@ flowchart TD
 | `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, avisos breves y paso automático al modo pared. |
 | `js/buscador.js` | Buscador anterior del Historial. Ninguna página lo carga: lo reemplazó **Viendo** (`Ctrl K` / `⌘K`). |
 | `style.css`, `panel.css`, `calibrar.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). `style.css` tiene los colores y medidas comunes. El diseño de teléfono empieza en 900 px de ancho. |
+| `letra/inter.woff2` | Letra Inter 6.0.0, incluida para que la tele, Android, Windows y Mac se vean igual sin Internet. Licencia SIL OFL en `letra/LICENCIA-INTER.txt`. |
 
 **Edificio** es el campo `ubicacion` de cada nodo: los que tienen el mismo texto se muestran juntos.
 

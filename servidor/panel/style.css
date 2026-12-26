@@ -1,6 +1,11 @@
 /* Microalgas · base compartida por todas las páginas.
    La CSP del servidor solo permite estilos propios: sin atributos style ni fuentes externas.
    panel.css (Ahora, Nodo, Por hora, Comparar, Historial), calibrar.css (Calibrar, Configurar) y pared.css suman lo suyo. */
+/* La letra va incluida para que todas las pantallas se vean igual, también sin Internet. */
+@font-face { font-family: "Inter Panel"; src: url("/panel/letra/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; size-adjust: 96%; }
+/* La letra de los dibujos en Windows es más angosta que las demás: sin esto los círculos salen ovalados. */
+@font-face { font-family: "Dibujo Windows"; src: local("Consolas Bold"), local("Consolas-Bold"); font-weight: 600 700; size-adjust: 109.1%; }
+
 :root {
   --tinta: #0b2a1d;
   --gris: #55635a;
@@ -8,8 +13,8 @@
   --suave-papel: #eaf1eb;
   --marca: #e6efe8;
   --verde: #0e6b3f;
-  --sans: "Onest", "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
-  --mono: "Geist Mono", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  --sans: "Inter Panel", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, "Dibujo Windows", Consolas, monospace;
   --salida: cubic-bezier(.2, .7, .2, 1);
   /* Una lista que sigue más abajo se desvanece en el borde; si cabe entera, no se nota. */
   --velo-lista: linear-gradient(#000 calc(100% - 40px), transparent);
