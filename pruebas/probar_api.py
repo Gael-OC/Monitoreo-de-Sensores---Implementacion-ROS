@@ -115,6 +115,16 @@ class PruebasAPI(unittest.TestCase):
             })
             self.assertEqual(r_hora.status_code, 200)
 
+    def test_version_del_panel_cambia_con_sus_archivos(self):
+        cliente = TestClient(crear_app(_cfg(self.ruta), publicador_orden=lambda *_: None))
+        version = lambda: cliente.get('/api/v1/nodos').headers['X-Version-Panel']
+        with tempfile.TemporaryDirectory() as carpeta, patch('servidor.servidor.CARPETA_PANEL', Path(carpeta)):
+            (Path(carpeta) / 'a.js').write_text('1')
+            antes = version()
+            self.assertEqual(version(), antes)
+            (Path(carpeta) / 'a.js').write_text('dos')
+            self.assertNotEqual(version(), antes)
+
     def test_rango_de_fechas_maximo_por_resolucion(self):
         almacen = AlmacenSQLite(self.ruta)
         poblar_simulacion(almacen, gateway='lab-pc', cantidad=1, horas_previas=0)

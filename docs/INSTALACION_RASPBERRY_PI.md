@@ -277,8 +277,33 @@ En modo central:
 
 ## 12. Actualizaciones futuras
 
+### Automáticas
+
+Se activan una sola vez, con la contraseña de `sudo`:
+
+```bash
+sudo ./scripts/instalar_autoactualizacion.sh
+```
+
+Cada 3 minutos la Raspberry pregunta si hay cambios en `main`. GitHub nunca se conecta a ella.
+
+1. Espera a que pasen las pruebas de GitHub (`.github/workflows/pruebas.yml`). Si fallan, no instala.
+2. Si solo cambió el panel o la documentación, no reinicia nada. Si cambió el servidor, espera a que nadie esté calibrando, copia la base en `datos/antes_de_actualizar.sqlite3` y reinicia.
+3. Si el panel o el recolector no quedan funcionando, vuelve a la versión anterior y no reintenta ese cambio.
+4. La tele y las páginas abiertas se recargan solas.
+
+No aplica cambios de `servicios/` (piden `sudo`) ni graba los ESP32. Si alguien editó archivos a mano en la Raspberry, no los pisa: se detiene y lo anota.
+
+| Para | Comando |
+| --- | --- |
+| Ver qué hizo | `journalctl -u microalgas-autoactualizar -n 40` |
+| Pausar | `touch datos/autoactualizar.pausa` (borrar el archivo para seguir) |
+| Desactivar | `sudo ./scripts/instalar_autoactualizacion.sh --quitar` |
+
+### A mano
+
 ```bash
 cd ~/microalgas
-./scripts/respaldar.sh
-./scripts/actualizar.sh
+git pull
+sudo ./scripts/actualizar.sh
 ```

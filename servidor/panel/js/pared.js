@@ -153,6 +153,7 @@ async function actualizar() {
     llegada = performance.now();
     nodos = M.numerar(datos.nodos);
     sinPanel = null;
+    M.recargarSiCambio(() => true);
   } catch (e) { sinPanel = sinPanel || recibidos || Date.now(); }
   if (!cambiando) pintar();
 }

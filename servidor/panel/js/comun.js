@@ -48,8 +48,20 @@
     return node;
   }
 
+  // Cuando se instala una versión nueva, las pantallas abiertas se recargan solas. Se espera a verla dos
+  // veces seguidas para no recargar a mitad del cambio.
+  let versionInicial = null, versionVista = null, versionNueva = false;
+  function revisarVersion(version) {
+    if (!version) return;
+    versionInicial = versionInicial || version;
+    versionNueva = version !== versionInicial && version === versionVista;
+    versionVista = version;
+  }
+  function recargarSiCambio(puede) { if (versionNueva && puede()) location.reload(); }
+
   async function json(url, options) {
     const response = await fetch(url, options);
+    revisarVersion(response.headers.get('X-Version-Panel'));
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}));
       throw Error(typeof detail.detail === 'string' ? detail.detail : 'No se pudo completar la solicitud');
@@ -233,6 +245,6 @@
 
   window.Monitor = {
     TZ, POLL_SECONDS, STATES, el, svg, json, number, decimals, label, short, esInvalida, readings, context, name,
-    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, leerNumero, avisar, copiar, reposo,
+    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, leerNumero, avisar, copiar, reposo, recargarSiCambio,
   };
 })();

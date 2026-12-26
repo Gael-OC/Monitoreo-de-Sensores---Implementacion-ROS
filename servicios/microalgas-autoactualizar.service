@@ -1,0 +1,13 @@
+[Unit]
+Description=Microalgas v2 - Instalar los cambios probados de main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USUARIO__
+WorkingDirectory=__RUTA_APP__
+ExecStart=__RUTA_APP__/scripts/autoactualizar.sh
+# Internet es lento: una dependencia nueva puede tardar en bajar.
+TimeoutStartSec=30min
+Nice=10

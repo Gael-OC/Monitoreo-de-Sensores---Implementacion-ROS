@@ -35,7 +35,8 @@ ssh microalgas-pi@100.79.75.73 'systemctl is-active mosquitto microalgas-recolec
 
 ## Tareas frecuentes
 
-- **Actualizar la Pi:** `cd ~/microalgas-v2 && git pull`, y luego `sudo ./scripts/actualizar.sh`. Si solo cambió `servidor/panel/` o la documentación, basta el `git pull`.
+- **Actualizar la Pi sola:** con la actualización automática activada (`sudo ./scripts/instalar_autoactualizacion.sh`, una vez), basta subir a `main`: si las pruebas pasan en GitHub, la Pi lo instala en unos minutos y vuelve atrás si no responde. **Lo que se sube a `main` llega a la tele.** Pausar: `touch datos/autoactualizar.pausa`. No aplica cambios de `servicios/` ni graba los ESP32.
+- **Actualizar la Pi a mano:** `cd ~/microalgas-v2 && git pull`, y luego `sudo ./scripts/actualizar.sh`. Si solo cambió `servidor/panel/` o la documentación, basta el `git pull`.
 - **Calibrar:** desde el panel; queda guardado en cada ESP32. Ver [`docs/CALIBRACION.md`](docs/CALIBRACION.md).
 - **Actualizar un ESP32 por Wi-Fi:** `python -m servidor.actualizar_nodo <MAC> <bin>`. Ver [`firmware/README.md`](firmware/README.md).
 - **Pruebas:** `.venv/bin/python -m unittest discover -s pruebas -p "probar_*.py"`

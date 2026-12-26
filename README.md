@@ -99,7 +99,7 @@ sequenceDiagram
 | [`config/`](config/) | Plantillas `ejemplo.env`, `estanques.ejemplo.json` y `mosquitto/microalgas.conf` |
 | [`firmware/`](firmware/) | Código ESP-IDF (C) para ESP32 v1 y S3, drivers, cola de 14 días y perfiles ([`firmware/README.md`](firmware/README.md)) |
 | [`servidor/`](servidor/) | Backend Python (MQTT, SQLite, Atlas Time Series, FastAPI) y panel web |
-| [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `respaldar.sh`, `grabar_esp32.sh` y `modo_kiosko.sh` |
+| [`scripts/`](scripts/) | `instalar_gateway.sh`, `actualizar.sh`, `autoactualizar.sh`, `instalar_autoactualizacion.sh`, `respaldar.sh`, `grabar_esp32.sh` y `modo_kiosko.sh` |
 | [`servicios/`](servicios/) | Unidades `systemd` para `microalgas-recolector` y `microalgas-panel` |
 | [`pruebas/`](pruebas/) | Pruebas unitarias e integración sin hardware ni Internet (`58/58 OK`) |
 | [`docs/`](docs/) | Todas las guías técnicas y el plan maestro vivo |

@@ -1,0 +1,25 @@
+# La Raspberry Pi solo instala los cambios de main que pasan estas pruebas
+# (scripts/autoactualizar.sh). GitHub no se conecta a ella ni guarda claves suyas.
+name: Pruebas
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: servidor/requisitos.txt
+      - run: pip install -r servidor/requisitos.txt httpx
+      - name: Revisar que el panel y los scripts no tengan errores de escritura
+        run: |
+          for f in servidor/panel/js/*.js; do node --check "$f"; done
+          for f in scripts/*.sh; do bash -n "$f"; done
+      - run: python -m unittest discover -s pruebas -p "probar_*.py"

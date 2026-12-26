@@ -281,4 +281,8 @@ pintar();
 actualizar();
 A.animar();
 setInterval(() => { if (!document.hidden) actualizar(); }, M.POLL_SECONDS * 1000);
+// Una versión nueva entra sola cuando nadie está usando la página, y nunca en medio de una calibración o un formulario.
+let ultimoToque = Date.now();
+for (const evento of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(evento, () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+setInterval(() => M.recargarSiCambio(() => !sinPanel && Date.now() - ultimoToque > 30000 && E.vista !== 'calibrar' && E.vista !== 'configurar' && !document.querySelector('dialog[open]')), 5000);
 M.reposo(() => !sinPanel && nodos.length > 0 && E.vista !== 'calibrar' && E.vista !== 'configurar');

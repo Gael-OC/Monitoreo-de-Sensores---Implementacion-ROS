@@ -10,6 +10,7 @@ Soporta dos modos con el mismo código:
 from contextlib import asynccontextmanager
 import csv
 from datetime import datetime, timedelta
+import hashlib
 import json
 import io
 import logging
@@ -35,6 +36,16 @@ from .sincronizador import SincronizadorAtlas
 
 logger = logging.getLogger(__name__)
 CARPETA_PANEL = Path(__file__).parent / 'panel'
+
+
+def version_panel() -> str:
+    """Cambia cuando cambia algún archivo del panel: así las pantallas abiertas saben que deben recargarse."""
+    partes = []
+    for ruta in sorted(CARPETA_PANEL.rglob('*')):
+        if ruta.suffix in {'.html', '.css', '.js', '.svg'}:
+            datos = ruta.stat()
+            partes.append(f'{ruta.name}:{datos.st_mtime_ns}:{datos.st_size}')
+    return hashlib.sha256('|'.join(partes).encode()).hexdigest()[:12]
 
 
 class ActualizacionEquipo(BaseModel):
@@ -250,6 +261,11 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         )
         es_api = request.url.path.startswith('/api/') or request.url.path == '/salud'
         respuesta.headers['Cache-Control'] = 'no-store' if es_api else 'no-cache'
+        if request.url.path == '/api/v1/nodos':
+            try:
+                respuesta.headers['X-Version-Panel'] = version_panel()
+            except OSError:
+                pass  # Justo se están cambiando los archivos: lo dirá la próxima consulta.
         # Lo que cada equipo eligió ver vive en su cookie. Se renueva al abrir una página: Safari borra
         # a los 7 días las que escribe el propio navegador, pero no las que envía el servidor.
         recuerdo = request.cookies.get(COOKIE_EQUIPO, '')

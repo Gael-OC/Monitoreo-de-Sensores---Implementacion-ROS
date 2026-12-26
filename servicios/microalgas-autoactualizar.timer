@@ -1,0 +1,10 @@
+[Unit]
+Description=Microalgas v2 - Buscar cambios cada 3 minutos
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=3min
+AccuracySec=20s
+
+[Install]
+WantedBy=timers.target
