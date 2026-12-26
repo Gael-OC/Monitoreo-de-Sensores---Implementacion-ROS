@@ -45,6 +45,49 @@ class PruebasCuentas(unittest.TestCase):
         self.assertFalse(r['valida'])
         self.assertTrue(r['advertencias'])
 
+    def test_reconoce_los_vasos_cambiados(self):
+        # Dos vasos cambiados dan una recta perfecta, pero al revés: antes se guardaba como buena.
+        real = {'pendiente': 0.003348, 'intercepto': 1.476, 'valida': True, 'id': 'cal-20261223-171206'}
+        crudos = {4.01: 742, 6.86: 1644, 9.18: 2280}
+        for vigente in (FABRICA_PH, real):
+            for pares, culpables in (
+                (((2280, 4.01), (1644, 6.86), (742, 9.18)), {4.01, 9.18}),
+                (((1644, 4.01), (742, 6.86), (2280, 9.18)), {4.01, 6.86}),
+                (((742, 4.01), (2280, 6.86), (1644, 9.18)), {6.86, 9.18}),
+                (((1644, 4.01), (742, 6.86)), {4.01, 6.86}),
+                (((2280, 6.86), (1644, 9.18)), {6.86, 9.18}),
+            ):
+                with self.subTest(pares=pares, vigente=vigente['id']):
+                    r = calcular('ph', puntos(*pares), vigente)
+                    self.assertFalse(r['valida'])
+                    self.assertEqual(r['revisar']['motivo'], 'cambiados')
+                    self.assertEqual({pares[i][1] for i in r['revisar']['vasos']}, culpables)
+            bien = calcular('ph', puntos(*((c, r) for r, c in crudos.items())), vigente)
+            self.assertTrue(bien['valida'])
+            self.assertIsNone(bien['revisar'])
+
+    def test_dice_cual_vaso_repetir(self):
+        # Agua de enjuague capturada como si fuera la solución de 9,18.
+        r = calcular('ph', puntos((742, 4.01), (1644, 6.86), (1700, 9.18)), FABRICA_PH)
+        self.assertEqual((r['revisar']['motivo'], r['revisar']['vasos']), ('no_calza', [2]))
+        self.assertIn('9,18', r['revisar']['texto'])
+        real = {'pendiente': 0.003348, 'intercepto': 1.476, 'valida': True, 'id': 'cal-1'}
+        # Con dos vasos no hay un tercero que delate: se compara con la calibración anterior.
+        self.assertEqual(calcular('ph', puntos((742, 4.01), (1000, 9.18)), real)['revisar']['motivo'], 'cambio_grande')
+        self.assertTrue(calcular('ph', puntos((760, 4.01), (1650, 6.86)), real)['valida'])
+        # Un solo vaso muy lejos de lo que marcaba una sonda ya calibrada.
+        self.assertTrue(calcular('ph', puntos((1660, 6.86)), real)['valida'])
+        self.assertIsNotNone(calcular('ph', puntos((742, 9.18)), real)['revisar'])
+
+    def test_agua_fria_y_tibia_cambiadas(self):
+        r = calcular('temperatura', puntos((1900, 12.0), (1100, 35.0)), FABRICA_TEMP)
+        self.assertEqual(r['revisar']['motivo'], 'cambiados')
+
+    def test_valores_mal_escritos(self):
+        for metrica, ps in (('conductividad', puntos((1300, 1.413))), ('orp', puntos((210, 25600)))):
+            with self.subTest(metrica=metrica), self.assertRaises(ValueError):
+                calcular(metrica, ps, SIN_AJUSTE)
+
     def test_un_punto_corrige_la_diferencia(self):
         r = calcular('temperatura', puntos((1500, 25.0)), FABRICA_TEMP)
         self.assertEqual(r['pendiente'], FABRICA_TEMP['pendiente'])
@@ -137,6 +180,12 @@ class PruebasFlujo(unittest.TestCase):
         visto = self.cliente.get('/api/v1/nodos').json()['nodos'][0]['calibraciones']['ph']
         self.assertTrue(visto['calibrada'] and visto['valida'])
         self.assertEqual(visto['fecha'][:16], a_iso(ahora_utc())[:16])
+
+        enviadas = len(self.ordenes)
+        cambiados = self.cliente.post(self.url + '/guardar', json={'metrica': 'ph', 'puntos': puntos((2260, 4.01), (1650, 6.86), (900, 9.18))})
+        self.assertEqual(cambiados.status_code, 422)
+        self.assertIn('pH 4,01 y pH 9,18', cambiados.json()['detail'])
+        self.assertEqual(len(self.ordenes), enviadas, 'Con vasos cambiados no se manda nada al nodo')
 
         self.cliente.post(self.url + '/restaurar', json={'metrica': 'ph'})
         self.assertEqual(self.ordenes[-1][1]['accion'], 'restaurar_calibracion')

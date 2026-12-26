@@ -27,6 +27,12 @@ TOLERANCIAS = {
 }
 # Estas parten de cero: con un solo punto se corrige la escala, no se suma una diferencia.
 DE_ESCALA = frozenset({'conductividad', 'tds', 'salinidad', 'gravedad_especifica'})
+# Cuánto puede cambiar la pendiente respecto de la anterior. Una sonda envejece de a poco:
+# un cambio mayor es casi siempre un vaso equivocado.
+CAMBIO_MAXIMO = 1.67
+# Con una sola referencia, diferencia con lo que marcaba una sonda ya calibrada que no es creíble.
+SALTO_MAXIMO = {'ph': 1.5, 'temperatura': 10.0, 'orp': 150.0}
+ESCALA_MAXIMA = 5.0
 
 
 def _numero(valor) -> float | None:
@@ -42,11 +48,82 @@ def _tolerancias(metrica: str, valor: float) -> tuple[float, float]:
     return 0.01 * escala, 0.05 * escala
 
 
+def _ajustar(puntos: list[tuple[float, float]]) -> tuple[float, float, float, float] | None:
+    """(pendiente, intercepto, r2, peor diferencia) por mínimos cuadrados, o None si no hay recta."""
+    n = len(puntos)
+    media_c, media_r = sum(c for c, _ in puntos) / n, sum(r for _, r in puntos) / n
+    scc = sum((c - media_c) ** 2 for c, _ in puntos)
+    srr = sum((r - media_r) ** 2 for _, r in puntos)
+    if n < 2 or scc < 1e-9 or srr < 1e-9:
+        return None
+    scr = sum((c - media_c) * (r - media_r) for c, r in puntos)
+    pendiente = scr / scc
+    intercepto = media_r - pendiente * media_c
+    return pendiente, intercepto, scr * scr / (scc * srr), max(abs(pendiente * c + intercepto - r) for c, r in puntos)
+
+
+def _nombre(metrica: str, valor: float) -> str:
+    texto = f'{valor:.2f}' if metrica == 'ph' else f'{valor:g}'
+    return ('pH ' if metrica == 'ph' else '') + texto.replace('.', ',') + (' °C' if metrica == 'temperatura' else '')
+
+
+def revisar_puntos(metrica: str, puntos: list[tuple[float, float]], vigente: dict) -> dict | None:
+    """Busca un vaso equivocado. None: calzan entre sí y con la calibración anterior.
+
+    La señal de cada sonda siempre se mueve hacia el mismo lado que en la calibración vigente
+    (lo fija su circuito). Sin esa comprobación, dos vasos cambiados dan una recta perfecta, al revés.
+    """
+    anterior, confiable = float(vigente['pendiente']), bool(vigente.get('valida'))
+    limite = _tolerancias(metrica, max(abs(r) for _, r in puntos))[1]
+
+    def calza(recta) -> bool:
+        if recta is None or recta[2] < R2_MINIMO or recta[3] > limite or recta[0] * anterior <= 0:
+            return False
+        cambio = abs(recta[0] / anterior)
+        return not confiable or 1 / CAMBIO_MAXIMO <= cambio <= CAMBIO_MAXIMO
+
+    recta = _ajustar(puntos)
+    if calza(recta):
+        return None
+    n = len(puntos)
+    # ¿Se arregla cambiando dos vasos entre sí? El cambio que deja la recta más parecida a la anterior.
+    cambios = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            otros = list(puntos)
+            otros[i], otros[j] = (puntos[j][0], puntos[i][1]), (puntos[i][0], puntos[j][1])
+            prueba = _ajustar(otros)
+            if calza(prueba):
+                cambios.append((prueba[3], i, j))
+    if cambios:
+        _, i, j = min(cambios)
+        a, b = sorted((i, j), key=lambda k: puntos[k][1])
+        return {'vasos': [a, b], 'motivo': 'cambiados',
+                'texto': f'Parece que se cambiaron {_nombre(metrica, puntos[a][1])} y {_nombre(metrica, puntos[b][1])}: mide los dos de nuevo'}
+    # ¿O hay uno solo que no calza con los demás?
+    if n >= 3:
+        sin_uno = [(k, _ajustar([p for i, p in enumerate(puntos) if i != k])) for k in range(n)]
+        buenas = [(-abs(r[0] * puntos[k][0] + r[1] - puntos[k][1]), k) for k, r in sin_uno if calza(r)]
+        if buenas:
+            # Con tres vasos, cualquier par da una recta: manda la que se parece más a la anterior.
+            parecido = {k: abs(math.log(abs(r[0] / anterior))) for k, r in sin_uno if calza(r)}
+            k = min(parecido, key=parecido.get) if n == 3 else min(buenas)[1]
+            return {'vasos': [k], 'motivo': 'no_calza',
+                    'texto': f'{_nombre(metrica, puntos[k][1])} no calza con los demás: mídelo de nuevo'}
+    if recta[0] * anterior <= 0:
+        return {'vasos': list(range(n)), 'motivo': 'al_reves', 'texto': 'La sonda respondió al revés de lo normal: mide todo de nuevo, en orden'}
+    if recta[2] < R2_MINIMO or recta[3] > limite:
+        return {'vasos': list(range(n)), 'motivo': 'no_calza', 'texto': 'Los puntos no calzan entre sí: enjuaga la sonda y mide todo de nuevo'}
+    return {'vasos': list(range(n)), 'motivo': 'cambio_grande',
+            'texto': 'La sonda responde muy distinto que en la calibración anterior: revisa los vasos y mide de nuevo'}
+
+
 def calcular(metrica: str, puntos: list[dict], vigente: dict) -> dict:
     """Recta que mejor pasa por los puntos, con su calidad y sus advertencias.
 
     `puntos`: [{'crudo': lectura del sensor, 'referencia': valor verdadero}, ...]
-    `vigente`: calibración actual del nodo (aporta la pendiente si hay un solo punto).
+    `vigente`: calibración actual del nodo (aporta la pendiente si hay un solo punto y sirve para comparar).
+    `revisar` en la respuesta dice qué vasos repetir; mientras exista, no se debe guardar.
     """
     limpios = [(_numero(p.get('crudo')), _numero(p.get('referencia'))) for p in puntos]
     if not limpios or any(c is None or r is None for c, r in limpios):
@@ -54,34 +131,38 @@ def calcular(metrica: str, puntos: list[dict], vigente: dict) -> dict:
     if metrica == 'ph' and any(not 0 <= r <= 14 for _, r in limpios):
         raise ValueError('El pH de la solución debe estar entre 0 y 14')
 
-    advertencias = []
+    if metrica == 'orp' and any(abs(r) > 2000 for _, r in limpios):
+        raise ValueError('El potencial redox va de −2000 a 2000 mV')
+
+    advertencias, revisar = [], None
+    confiable = bool(vigente.get('valida'))
     if len(limpios) == 1:
         crudo, referencia = limpios[0]
+        antes = float(vigente['pendiente']) * crudo + float(vigente['intercepto'])
         if metrica in DE_ESCALA:
             if abs(crudo) < 1e-6 or abs(referencia) < 1e-6:
                 raise ValueError('Con un solo punto se necesita una solución distinta de cero y que el sensor la detecte')
+            if not 1 / ESCALA_MAXIMA <= abs(referencia / antes if abs(antes) > 1e-6 else math.inf) <= ESCALA_MAXIMA:
+                raise ValueError('Ese valor está muy lejos de lo que marca la sonda: revisa que esté bien escrito')
             pendiente, intercepto = referencia / crudo, 0.0
         else:
+            if confiable and abs(referencia - antes) > SALTO_MAXIMO.get(metrica, math.inf):
+                revisar = {'vasos': [0], 'motivo': 'no_calza', 'texto': f'La sonda marcó {_nombre(metrica, round(antes, 2))}, muy lejos de {_nombre(metrica, referencia)}: revisa que sea ese vaso'}
             pendiente = float(vigente['pendiente'])
             intercepto = referencia - pendiente * crudo
         r2 = None
     else:
-        n = len(limpios)
-        media_c = sum(c for c, _ in limpios) / n
-        media_r = sum(r for _, r in limpios) / n
-        scc = sum((c - media_c) ** 2 for c, _ in limpios)
-        srr = sum((r - media_r) ** 2 for _, r in limpios)
-        scr = sum((c - media_c) * (r - media_r) for c, r in limpios)
-        if srr < 1e-9:
+        referencias = [r for _, r in limpios]
+        if max(referencias) - min(referencias) < 1e-6:
             raise ValueError('Las soluciones deben tener valores distintos entre sí')
         movimiento = max(c for c, _ in limpios) - min(c for c, _ in limpios)
-        salto = max(r for _, r in limpios) - min(r for _, r in limpios)
+        salto = max(referencias) - min(referencias)
         # Si el sensor casi no se movió entre soluciones, está desconectado o en mal estado.
-        if scc < 1e-9 or abs(float(vigente['pendiente'])) * movimiento < 0.1 * salto:
+        recta = _ajustar(limpios)
+        if recta is None or abs(float(vigente['pendiente'])) * movimiento < 0.1 * salto:
             raise ValueError('El sensor marcó casi lo mismo en todas las soluciones: revisa la sonda y su conexión')
-        pendiente = scr / scc
-        intercepto = media_r - pendiente * media_c
-        r2 = scr * scr / (scc * srr)
+        pendiente, intercepto, r2, _ = recta
+        revisar = revisar_puntos(metrica, limpios, vigente)
 
     detalle = []
     for crudo, referencia in limpios:
@@ -91,14 +172,12 @@ def calcular(metrica: str, puntos: list[dict], vigente: dict) -> dict:
             'valor': valor, 'diferencia': valor - referencia,
         })
     peor = max(abs(p['diferencia']) for p in detalle)
-    limite = _tolerancias(metrica, max(abs(r) for _, r in limpios))[1]
 
-    valida = True
-    if r2 is not None and (r2 < R2_MINIMO or peor > limite):
-        valida = False
-        advertencias.append('Los puntos no quedan bien alineados: conviene enjuagar la sonda y repetir')
-    if metrica == 'ph' and len(limpios) == 1:
-        valida = bool(vigente.get('valida'))
+    valida = revisar is None
+    if revisar:
+        advertencias.append(revisar['texto'])
+    elif metrica == 'ph' and len(limpios) == 1:
+        valida = confiable
         advertencias.append('Con una sola solución solo se corrige la diferencia; para dejar el pH calibrado usa dos o más')
     if metrica == 'ph' and len(limpios) > 1 and max(r for _, r in limpios) - min(r for _, r in limpios) < 2:
         valida = False
@@ -106,7 +185,7 @@ def calcular(metrica: str, puntos: list[dict], vigente: dict) -> dict:
     return {
         'metrica': metrica, 'pendiente': pendiente, 'intercepto': intercepto,
         'r2': r2, 'peor_diferencia': peor, 'valida': valida,
-        'puntos': detalle, 'advertencias': advertencias,
+        'puntos': detalle, 'advertencias': advertencias, 'revisar': revisar,
     }
 
 

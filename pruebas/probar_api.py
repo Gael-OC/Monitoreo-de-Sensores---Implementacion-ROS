@@ -115,6 +115,22 @@ class PruebasAPI(unittest.TestCase):
             })
             self.assertEqual(r_hora.status_code, 200)
 
+    def test_rango_de_fechas_maximo_por_resolucion(self):
+        almacen = AlmacenSQLite(self.ruta)
+        poblar_simulacion(almacen, gateway='lab-pc', cantidad=1, horas_previas=0)
+        cliente = TestClient(crear_app(_cfg(self.ruta), publicador_orden=lambda *_: None))
+        fin = datetime.now(timezone.utc)
+
+        # Por hora caben tres meses; por minuto, uno. Igual para verlo y para bajarlo a Excel.
+        for resolucion, dias, esperado in (('hora', 93, 200), ('hora', 94, 422), ('minuto', 31, 200), ('minuto', 32, 422)):
+            for ruta in ('/api/v1/historial', '/api/v1/exportar.csv'):
+                with self.subTest(ruta=ruta, resolucion=resolucion, dias=dias):
+                    respuesta = cliente.get(ruta, params={
+                        'gateway': 'lab-pc', 'nodo': 'SIM000000001', 'resolucion': resolucion,
+                        'inicio': (fin - timedelta(days=dias)).isoformat(), 'fin': fin.isoformat(),
+                    })
+                    self.assertEqual(respuesta.status_code, esperado)
+
     def test_cultivo_rango_y_recordatorio_de_cada_nodo(self):
         almacen = AlmacenSQLite(self.ruta)
         poblar_simulacion(almacen, gateway='lab-pc', cantidad=1, horas_previas=0)

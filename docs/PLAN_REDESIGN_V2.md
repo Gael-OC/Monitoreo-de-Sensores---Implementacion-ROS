@@ -6,8 +6,9 @@
 
 ## Punto de reanudación actual (actualizar al terminar cada paso)
 
-- **Última actualización:** `2026-12-24`. **La Raspberry Pi 400 `microalgas-pi` reemplazó a `lab-pc`.** Accesos, cuidados y estado de los nodos: [`AGENTS.md`](../AGENTS.md).
+- **Última actualización:** `2026-12-25`. **La Raspberry Pi 400 `microalgas-pi` reemplazó a `lab-pc`.** Accesos, cuidados y estado de los nodos: [`AGENTS.md`](../AGENTS.md).
 - **Próximo paso:**
+  0. Instalar en `microalgas-pi` el panel rehecho el 2026-12-25: `git pull` y `sudo ./scripts/actualizar.sh`.
   1. Calibrar desde el panel la temperatura de Tótem 02 Lab y el Multiparámetro.
   2. Revisar la sonda de temperatura de Tótem 1 (`3137 mV`) y después calibrarlo.
   3. Pasar cada nodo calibrado a «En cultivo» y decidir qué hacer con los datos de prueba (`7.2` y `7.3`).
@@ -405,3 +406,11 @@ Si abres un chat nuevo, basta con pegar algo como:
 - **Configurar:** cultivo, dibujo y rango sano de cada nodo. **Historial:** fechas a elección, rango sano, lo que destaca y descarga para Excel.
 - **Tele:** `scripts/modo_kiosko.sh` usa un perfil propio para recordar lo elegido.
 - **Instalado en `microalgas-pi`** ese mismo día, con reinicio: servicios activos, los tres nodos enviando y la tele en modo pared con el perfil nuevo. *(Falta comprobar que recuerde lo elegido en «Viendo» tras otro reinicio.)*
+
+### 2026-12-25 — Panel rehecho completo, en computador y teléfono
+- **Una sola página** con Ahora, Por hora, Comparar, Historial y Calibrar. Cada pantalla cabe sin bajar en el computador; en el teléfono las secciones quedan abajo, al alcance del pulgar.
+- **Gráficos nuevos (`js/cerro.js`)** con el mismo lenguaje de los dibujos: un nodo por gráfico, naranjo solo lo que se salió de su rango.
+- **Calibrar:** detecta vasos cambiados y no deja guardar una calibración que no calza (también lo rechaza el servidor); se puede salir y seguir después.
+- **Historial:** fechas a elección de hasta 92 días. Para eso la API acepta 93 días por hora; por minuto sigue en 31.
+- **Modo pared:** cada nodo con su número y su día, sin promedios que escondan al que está mal, y con el pH siempre con dos decimales.
+- **Probado** con datos inventados (1, 3, 8 y 20 nodos, y sin nodos) en siete tamaños de pantalla. *(Falta instalarlo en `microalgas-pi`: cambia `servidor/`, así que pide `git pull` y `sudo ./scripts/actualizar.sh`.)*

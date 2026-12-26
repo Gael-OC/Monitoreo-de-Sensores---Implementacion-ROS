@@ -1,6 +1,6 @@
 /* Microalgas · base compartida por todas las páginas.
    La CSP del servidor solo permite estilos propios: sin atributos style ni fuentes externas.
-   panel.css (General, Edificios, Nodo, Por hora, Comparar), historial.css y pared.css suman lo suyo. */
+   panel.css (Ahora, Nodo, Por hora, Comparar, Historial), calibrar.css (Calibrar, Configurar) y pared.css suman lo suyo. */
 :root {
   --tinta: #0b2a1d;
   --gris: #55635a;
@@ -11,7 +11,9 @@
   --sans: "Onest", "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: "Geist Mono", ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
   --salida: cubic-bezier(.2, .7, .2, 1);
-  --aire: clamp(20px, 3.4vw, 48px);
+  /* Una lista que sigue más abajo se desvanece en el borde; si cabe entera, no se nota. */
+  --velo-lista: linear-gradient(#000 calc(100% - 40px), transparent);
+  --aire: clamp(24px, 3.1vw, 44px);
 }
 * { box-sizing: border-box; }
 html { font: 16px/1.4 var(--sans); color: var(--tinta); background: #fff; }
@@ -23,7 +25,7 @@ button { padding: 0; border: 0; background: none; cursor: pointer; }
 button:disabled { cursor: default; opacity: .4; }
 b, strong { font-weight: 600; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid #55be82; outline-offset: 4px; border-radius: 10px; }
+:focus-visible { outline: 3px solid #0e6b3f; outline-offset: 2px; box-shadow: 0 0 0 2px #fff; }
 .solo-lector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- Colores ----------
@@ -32,8 +34,8 @@ b, strong { font-weight: 600; }
 [data-cielo=bosque] { --fondo: #0b3324; --par: #114431; --texto: #f2faf4; --suave: #a9cbb6; --a1: #1f6e49; --a2: #55be82; --a3: #c2f7cf; --chip: rgba(255, 255, 255, .15); --chip-fuerte: rgba(255, 255, 255, .26); --alerta: #ff9c60; --velo: .3; }
 [data-cielo=oceano] { --fondo: #0a2c42; --par: #123b54; --texto: #f0f8fb; --suave: #a5c6d6; --a1: #1e6280; --a2: #4db2cc; --a3: #c5f3fa; --chip: rgba(255, 255, 255, .15); --chip-fuerte: rgba(255, 255, 255, .26); --alerta: #ff9c60; --velo: .3; }
 [data-cielo=lima] { --fondo: #d3f07f; --par: #c2e466; --texto: #14260b; --suave: #435a1e; --a1: #9cc63c; --a2: #4e8b1c; --a3: #1b4710; --chip: rgba(255, 255, 255, .55); --chip-fuerte: rgba(255, 255, 255, .85); --alerta: #b93a08; --velo: .32; }
-[data-cielo] [data-estado=lejos], [data-cielo][data-estado=lejos] { --fondo: #74280a; --suave: #f3c6ac; --a1: #b8541f; --a2: #ff9c60; --a3: #ffe3cc; }
-[data-cielo] [data-estado=tarde], [data-cielo][data-estado=tarde] { --fondo: #4d3d06; --suave: #dfce97; --a1: #8e7414; --a2: #e2c044; --a3: #fff1b5; }
+[data-cielo] [data-estado=lejos], [data-cielo][data-estado=lejos] { --fondo: #74280a; --texto: #fff4ec; --suave: #f3c6ac; --a1: #b8541f; --a2: #ff9c60; --a3: #ffe3cc; }
+[data-cielo] [data-estado=tarde], [data-cielo][data-estado=tarde] { --fondo: #4d3c08; --suave: #dfce97; --a1: #8e7414; --a2: #e2c044; --a3: #fff1b5; }
 [data-cielo] [data-estado=sin], [data-cielo][data-estado=sin] { --fondo: #2b332f; --suave: #b7c1bb; --a1: #4c5852; --a2: #818e87; --a3: #bdc7c1; }
 .papel, .papel [data-estado=ok] { --a1: #a9d8b8; --a2: #45a56e; --a3: #0e6b3f; --tono: var(--tinta); }
 .papel [data-estado=lejos] { --a1: #ffcdb0; --a2: #ff9364; --a3: #d9480f; --tono: #b93a08; }
@@ -48,39 +50,40 @@ b, strong { font-weight: 600; }
 .arte > :nth-child(3) { color: var(--a3); }
 
 /* ---------- Encabezado ---------- */
-.cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-height: 80px; }
-.marca { font-size: 19px; letter-spacing: -.02em; }
-.secciones { display: flex; margin-left: -4px; }
-.secciones a { display: flex; align-items: center; min-height: 44px; padding: 0 9px; color: var(--suave); transition: color .2s ease; }
-.secciones a:hover, .secciones a[aria-current] { color: var(--texto); }
-.secciones a[aria-current] { font-weight: 600; }
-.al-lado { display: flex; align-items: center; gap: 16px; margin-left: auto; white-space: nowrap; }
-.al-lado a { display: flex; align-items: center; min-height: 44px; transition: color .2s ease; }
-.al-lado a:hover, .al-lado a[aria-current] { color: var(--texto, var(--tinta)); }
-.al-lado a[aria-current] { font-weight: 600; }
-.al-lado .hora { font-variant-numeric: tabular-nums; }
+.cabecera { flex: none; display: flex; flex-direction: column; gap: 2px; padding-top: 18px; }
+.marca-linea { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.marca { font-size: 20px; line-height: 1.3; letter-spacing: -.02em; }
+.de-equipo { min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 15px; white-space: nowrap; }
+.de-equipo > a { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 99px; color: var(--suave); }
+.secciones { display: flex; gap: clamp(8px, 1.25vw, 18px); }
+.secciones a { display: flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--suave); white-space: nowrap; }
+.secciones a[aria-current] { color: var(--texto); font-weight: 600; }
 
-/* ---------- Botones ---------- */
+/* ---------- Botones ----------
+   El que ya está elegido no cambia al pasar por encima: así nunca queda blanco sobre blanco. */
 .pastillas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pastilla { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--suave-papel); color: var(--tinta); font-weight: 600; white-space: nowrap; transition: background-color .2s ease, color .2s ease, transform .2s var(--salida); }
-.pastilla:hover:not(:disabled) { background: #dbe7dd; }
-.pastilla:active:not(:disabled) { transform: scale(.96); }
+.pastillas.juntas { gap: 6px; }
+.pastilla { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--suave-papel); color: var(--tinta); font-weight: 600; line-height: 1.25; white-space: nowrap; transition: background-color .16s ease, color .16s ease; }
 .pastilla[aria-pressed=true], .pastilla[aria-current=true], .pastilla.principal { background: var(--tinta); color: #fff; }
-.pastilla.principal:hover { background: var(--verde); }
-.texto { min-height: 44px; color: var(--verde); font-weight: 600; }
-.texto:hover { text-decoration: underline; text-underline-offset: 4px; }
-
-.pastilla.alta { min-height: 52px; padding: 0 24px; font-size: 17px; }
+.pastilla.principal:disabled { background: #dbe7dd; color: var(--gris); opacity: 1; }
+.pastilla.alta { min-height: 52px; padding: 0 24px; }
+.pastilla.mayor { min-height: 60px; padding: 0 36px; font-size: 18px; }
+.redondo { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--suave-papel); color: var(--tinta); font-size: 22px; line-height: 1; transition: background-color .16s ease; }
+.texto { min-height: 44px; color: var(--verde); font-weight: 600; text-align: left; }
+.texto.suave { color: var(--gris); }
 .marcar { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
-.marcar input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--verde); cursor: pointer; }
+.marcar input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--verde); cursor: pointer; }
+@media (hover: hover) {
+  .pastilla:not([aria-pressed=true], [aria-current=true], .principal, :disabled):hover, .redondo:not(:disabled):hover { background: #dbe7dd; }
+  .pastilla.principal:not(:disabled):hover { background: var(--verde); }
+  .texto:not(:disabled):hover { text-decoration: underline; text-underline-offset: 4px; }
+  .secciones a:hover, .de-equipo > a:hover { color: var(--texto); }
+}
 
 /* ---------- Viendo: qué nodos recuerda este equipo ---------- */
 .pastilla.viendo { gap: 10px; max-width: 100%; }
 .viendo > span { overflow: hidden; text-overflow: ellipsis; }
 .flecha { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pastilla.viendo.activa { background: var(--tinta); color: #fff; }
-.pastilla.viendo.activa:hover { background: var(--verde); }
-.pastilla.por-revisar[aria-pressed=true] { background: #b93a08; }
 .elegir-nodos { width: min(740px, calc(100vw - 32px)); margin-top: max(16px, 8dvh); max-height: calc(100dvh - max(16px, 8dvh) - 16px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #c9d6cc transparent; }
 .elegir-nodos[open] { display: grid; gap: 22px; }
 .elegir-nodos header { display: grid; gap: 6px; }
@@ -95,10 +98,9 @@ b, strong { font-weight: 600; }
 .casilla path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .grupo-todo[aria-checked=true] .casilla, .grupo-todo[aria-checked=mixed] .casilla { border-color: var(--verde); background: var(--verde); }
 .grupo-numeros { display: flex; flex-wrap: wrap; gap: 6px; }
-.elegible { min-width: 44px; height: 44px; border-radius: 99px; background: var(--suave-papel); font-weight: 600; transition: background-color .15s ease, color .15s ease; }
-.elegible.con-nombre { padding: 0 16px; }
-.elegible:hover { background: #dbe7dd; }
-.elegible[aria-pressed=true] { background: var(--tinta); color: #fff; }
+.grupo-numeros .elegible { min-width: 44px; height: 44px; border-radius: 99px; background: var(--suave-papel); font-weight: 600; transition: background-color .15s ease, color .15s ease; }
+.grupo-numeros .elegible.con-nombre { padding: 0 16px; }
+.grupo-numeros .elegible[aria-pressed=true] { background: var(--tinta); color: #fff; }
 .elegir-nodos footer .principal { min-width: 184px; }
 .elegir-nodos footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .aviso-breve { position: fixed; z-index: 6; left: 50%; bottom: 24px; width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px 20px; padding: 8px 12px 8px 24px; border-radius: 22px; background: var(--tinta); color: #fff; box-shadow: 0 10px 30px rgba(11, 42, 29, .3); transform: translateX(-50%); animation: aparecer .35s var(--salida); }
@@ -106,6 +108,13 @@ b, strong { font-weight: 600; }
 
 /* ---------- Aviso de conexión ---------- */
 .sin-panel { position: fixed; z-index: 5; left: 50%; bottom: 24px; max-width: calc(100vw - 40px); padding: 14px 22px; border-radius: 18px; background: #4d3d06; color: #fff1b5; box-shadow: 0 10px 30px rgba(11, 42, 29, .25); transform: translateX(-50%); animation: aparecer .35s var(--salida); }
+@media (max-width: 900px) {
+  /* Lo que se enfoca nunca queda detrás de la barra de abajo. */
+  html { scroll-padding: 80px 0 calc(110px + env(safe-area-inset-bottom)); }
+  /* Arriba: abajo están la barra y los botones de guardar. */
+  .aviso-breve { top: calc(12px + env(safe-area-inset-top)); bottom: auto; width: calc(100vw - 24px); max-width: none; justify-content: space-between; padding-left: 20px; }
+  .sin-panel { bottom: calc(100px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
+}
 
 /* ---------- Ventanas ---------- */
 dialog { width: min(480px, calc(100vw - 32px)); padding: 32px; border: 0; border-radius: 28px; color: var(--tinta); box-shadow: 0 30px 90px rgba(11, 42, 29, .3); }
@@ -117,10 +126,11 @@ dialog p { font-size: 15px; color: var(--gris); }
 dialog .error { color: #b93a08; }
 dialog .error:empty { display: none; }
 dialog .pastillas { justify-content: flex-end; }
+dialog .campo .pastillas { justify-content: flex-start; }
 .campo { display: grid; gap: 8px; font-weight: 600; }
 .campo small { font-size: 15px; font-weight: 400; color: var(--gris); }
 .campo input, .campo select {
-  -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid #8fa597; border-radius: 14px;
+  -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid #7d8980; border-radius: 14px;
   background: #fff; font-weight: 500; transition: border-color .2s ease, box-shadow .2s ease;
 }
 .campo select { padding-right: 40px; background: #fff url(/panel/chevron.svg) right 16px center / 12px no-repeat; cursor: pointer; }

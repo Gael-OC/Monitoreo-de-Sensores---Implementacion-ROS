@@ -1,5 +1,5 @@
 'use strict';
-// Utilidades compartidas por el panel, el historial, el buscador y el modo pared.
+// Utilidades compartidas por el panel y el modo pared.
 // Todo es solo presentación conectada a la API v2 en español (/api/v1/nodos, /api/v1/historial).
 (function () {
   const TZ = 'America/Santiago';
@@ -77,7 +77,7 @@
     if (seconds < 90) return Math.max(0, Math.floor(seconds)) + ' s';
     if (seconds < 5400) return Math.floor(seconds / 60) + ' min';
     if (seconds < 172800) return Math.floor(seconds / 3600) + ' h';
-    return Math.floor(seconds / 86400) + ' d';
+    return Math.floor(seconds / 86400) + ' días';
   }
 
   function status(device, elapsed) {
@@ -121,7 +121,8 @@
   // h('button.pastilla', { onclick }, 'Texto') crea un elemento; con prefijo «svg:» lo crea en SVG.
   // Los estilos calculados van por CSSOM: la CSP del servidor no permite atributos style.
   // `valor` y `marcado` son lo que contiene un campo ahora mismo, no su valor inicial.
-  const PROPIAS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'dibujo', 'valor', 'marcado'];
+  // `dibujo` y `cerro` los pintan dibujos.js y cerro.js; el ancho y el alto de un lienzo son suyos.
+  const PROPIAS = ['onclick', 'oninput', 'onchange', 'onsubmit', 'onpointerdown', 'onpointermove', 'onpointerleave', 'dibujo', 'cerro', 'valor', 'marcado'];
   function llenar(nodo, nuevo) {
     if (nuevo.valor !== undefined && nodo.value !== nuevo.valor) nodo.value = nuevo.valor;
     if (nuevo.marcado !== undefined) nodo.checked = nuevo.marcado;
@@ -147,7 +148,7 @@
     if (viejo.nodeName !== nuevo.nodeName || !viejo.dibujo !== !nuevo.dibujo || (viejo.dataset?.clave || '') !== (nuevo.dataset?.clave || '')) { viejo.replaceWith(nuevo); return; }
     if (viejo.nodeType === Node.TEXT_NODE) { if (viejo.data !== nuevo.data) viejo.data = nuevo.data; return; }
     for (const { name, value } of [...nuevo.attributes]) if (name !== 'style' && viejo.getAttribute(name) !== value) viejo.setAttribute(name, value);
-    for (const { name } of [...viejo.attributes]) if (name !== 'style' && name !== 'open' && !nuevo.hasAttribute(name)) viejo.removeAttribute(name);
+    for (const { name } of [...viejo.attributes]) if (name !== 'style' && name !== 'open' && !(viejo.cerro && (name === 'width' || name === 'height')) && !nuevo.hasAttribute(name)) viejo.removeAttribute(name);
     if (viejo.style.cssText !== nuevo.style.cssText) viejo.style.cssText = nuevo.style.cssText;
     for (const propia of PROPIAS) viejo[propia] = nuevo[propia];
     if (nuevo.dibujo) return;
@@ -184,11 +185,21 @@
     return devices.sort((a, b) => a.num - b.num);
   }
 
-  // Un aviso breve abajo, que se va solo o con «Entendido».
+  // Lo que escribe una persona, con coma o con punto. En las medidas de números grandes (`miles`), «1.413» es
+  // mil cuatrocientos trece y no uno coma cuatro.
+  function leerNumero(texto, miles) {
+    let t = String(texto ?? '').trim().replace(/\s/g, '').replace('−', '-');
+    if (miles && /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');
+    t = t.replace(',', '.');
+    return t && Number.isFinite(Number(t)) ? Number(t) : null;
+  }
+
+  // Un aviso breve abajo, que se va solo o con «Entendido». Sin texto, solo quita el que haya.
   let cierre = null;
   function avisar(texto) {
     document.getElementById('aviso')?.remove();
     clearTimeout(cierre);
+    if (!texto) return;
     const cerrar = () => document.getElementById('aviso')?.remove();
     document.body.append(h('p.aviso-breve', { id: 'aviso', role: 'status' }, h('span', null, texto), h('button', { onclick: cerrar }, 'Entendido')));
     cierre = setTimeout(cerrar, 9000);
@@ -222,6 +233,6 @@
 
   window.Monitor = {
     TZ, POLL_SECONDS, STATES, el, svg, json, number, decimals, label, short, esInvalida, readings, context, name,
-    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, avisar, copiar, reposo,
+    ageText, status, counts, reducedMotion, central, h, igualar, igualarHijos, numerar, leerNumero, avisar, copiar, reposo,
   };
 })();

@@ -1,144 +1,153 @@
 'use strict';
-// Calibrar un nodo, paso a paso: preparar, una solución a la vez, revisar y guardar en la memoria del ESP32.
-// Mientras está abierta, el nodo mide cada 2 segundos y esas muestras no entran al historial.
+// Calibrar un nodo, un vaso a la vez: medir, revisar que calcen y guardar en la memoria del ESP32.
+// Mientras está abierta, el nodo mide cada 2 segundos y esas muestras no entran al historial. Lo medido se
+// recuerda en este equipo: se puede salir y seguir después.
 (function () {
   const M = window.Monitor, D = window.Datos, A = window.Dibujos, { h } = M;
-  const SEGUNDOS_MODO = 180, RENOVAR_MS = 60000, CONSULTAR_MS = 2000, ESPERA_MS = 20000, MAXIMO_PUNTOS = 6;
-  const SOLA_MS = 8000;        // Quieta este rato más, se captura sola: da tiempo de ver que está donde corresponde.
-  const PAUSA_MS = 15 * 60000; // Olvidada abierta, el nodo no guardaría sus mediciones: se pausa sola.
+  const SEGUNDOS_MODO = 180, RENOVAR_MS = 60000, CONSULTAR_MS = 2000, ESPERA_MS = 20000, MAXIMO_VASOS = 4;
+  const SOLA_MS = 8000;           // Quieta este rato más, se captura sola: da tiempo de ver que está donde corresponde.
+  const PAUSA_MS = 15 * 60000;    // Olvidada abierta, el nodo no guardaría sus mediciones: se pausa sola.
+  const AVANCE_MS = 12 * 3600000; // Lo medido sirve por un rato: las soluciones y la sonda cambian con las horas.
 
-  // Qué se necesita y qué se hace con cada medida. Los valores se pueden cambiar en pantalla.
+  // Qué se necesita y qué se hace con cada medida.
   const KITS = [['4,01', '6,86', '9,18'], ['4,00', '7,00', '10,00'], ['6,86', '9,18']];
   const GUIAS = {
-    ph: {
-      puntos: KITS[0], que: 'solución', etiqueta: 'Valor del envase', columna: 'Solución', saltar: 'No tengo esta solución', nombre: r => 'Solución de pH ' + (r || '—'),
-      materiales: 'Ten a mano las soluciones, agua destilada para enjuagar y papel suave. Úsalas a temperatura ambiente y no las devuelvas al envase.',
-      instruccion: 'Enjuaga la sonda, sécala sin frotar y sumérgela en esta solución.',
-    },
-    temperatura: {
-      puntos: ['', ''], que: 'temperatura', etiqueta: 'Marca el termómetro', columna: 'Termómetro', saltar: 'Usar una sola temperatura', nombre: (r, i) => ['Agua fría', 'Agua tibia'][i] || 'Otra temperatura',
-      materiales: 'Ten a mano un termómetro de confianza, un vaso con agua fría y otro con agua tibia.',
-      instruccion: 'Pon la sonda junto al termómetro, espera un momento y escribe lo que marca el termómetro.',
-    },
-    conductividad: {
-      puntos: ['1413', '12880'], que: 'solución', etiqueta: 'Valor del envase', columna: 'Solución', saltar: 'No tengo esta solución', nombre: (r, i, u) => 'Solución de ' + (r || '—') + ' ' + u,
-      materiales: 'Ten a mano las soluciones de conductividad conocida, agua destilada para enjuagar y papel suave.',
-      instruccion: 'Enjuaga y seca la sonda, y sumérgela en esta solución sin que queden burbujas.',
-    },
-    orp: {
-      puntos: ['256'], que: 'solución', etiqueta: 'Valor del envase', columna: 'Solución', saltar: 'No tengo esta solución', nombre: (r, i, u) => 'Solución de ' + (r || '—') + ' ' + u,
-      materiales: 'Ten a mano la solución de potencial redox conocido, agua destilada para enjuagar y papel suave.',
-      instruccion: 'Enjuaga la sonda, sécala sin frotar y sumérgela en esta solución.',
-    },
+    ph: { vasos: KITS[0], nombre: r => 'pH ' + (r || '—'), poner: r => 'Pon la sonda en el vaso de pH ' + r, pasos: ['Enjuágala con agua destilada', 'Sécala con papel, sin frotar', 'Sumérgela y espera'], corto: 'Enjuágala con agua destilada, sécala sin frotar y sumérgela.', campo: 'El envase dice', saltar: 'No lo tengo' },
+    temperatura: { vasos: ['', ''], nombre: (r, i) => ['Agua fría', 'Agua tibia'][i] || 'Otra agua', poner: (r, n) => 'Pon la sonda y el termómetro en ' + n.toLowerCase(), pasos: ['Usa un termómetro de confianza', 'Ponlo junto a la sonda y espera', 'Escribe lo que marca el termómetro'], corto: 'Pon el termómetro junto a la sonda, espera y escribe lo que marca.', campo: 'El termómetro marca', saltar: 'Usar solo una' },
+    conductividad: { vasos: ['1.413', '12.880'], nombre: (r, i, u) => (r || '—') + ' ' + u, poner: (r, n) => 'Pon la sonda en la solución de ' + n, pasos: ['Enjuágala con agua destilada y sécala', 'Sumérgela sin que queden burbujas', 'Espera a que se quede quieta'], corto: 'Enjuágala, sécala y sumérgela sin que queden burbujas.', campo: 'El envase dice', saltar: 'No la tengo' },
+    orp: { vasos: ['256'], nombre: (r, i, u) => (r || '—') + ' ' + u, poner: (r, n) => 'Pon la sonda en la solución de ' + n, pasos: ['Enjuágala con agua destilada', 'Sécala con papel, sin frotar', 'Sumérgela y espera'], corto: 'Enjuágala con agua destilada, sécala sin frotar y sumérgela.', campo: 'El envase dice', saltar: 'No la tengo' },
   };
-  const OTRA = { puntos: [''], que: 'referencia', etiqueta: 'Valor de referencia', columna: 'Referencia', saltar: 'Usar una referencia menos', nombre: (r, i) => 'Referencia ' + (i + 1), materiales: 'Ten a mano algo de valor conocido para comparar: una solución patrón u otro equipo de confianza.', instruccion: 'Pon la sonda en la referencia y escribe su valor.' };
+  const OTRA = { vasos: [''], nombre: (r, i) => 'Referencia ' + (i + 1), poner: () => 'Pon la sonda en algo de valor conocido', pasos: ['Usa una solución patrón u otro equipo de confianza', 'Sumerge la sonda y espera', 'Escribe el valor conocido'], corto: 'Usa una solución patrón u otro equipo de confianza y escribe su valor.', campo: 'El valor conocido es', saltar: 'No la tengo' };
   const guia = m => GUIAS[m] || OTRA;
   const ORDEN = ['ph', 'temperatura', 'conductividad', 'orp', 'salinidad', 'tds', 'gravedad_especifica'];
-  const ERRORES = { ADC_SATURADO: 'La señal está al máximo: revisa la sonda y su conexión antes de calibrar', FUERA_DE_RANGO: 'Fuera del rango posible con la calibración actual', ADC_ERROR: 'El sensor no responde' };
-  // Diferencia mínima para creer que la sonda cambió de solución.
-  const IGUAL = { ph: 0.06, temperatura: 0.4, orp: 6 };
+  const MILES = ['conductividad', 'tds'];
+  const ERRORES = { ADC_SATURADO: 'La señal está al máximo', FUERA_DE_RANGO: 'Marca algo imposible', ADC_ERROR: 'El sensor no responde' };
+  // Diferencia mínima para creer que la sonda cambió de vaso, y desde cuándo se nota que no es el vaso que toca.
+  const IGUAL = { ph: 0.06, temperatura: 0.4, orp: 6 }, LEJOS = { ph: 0.6, temperatura: 3, orp: 40 };
+  const igual = v => IGUAL[C.metrica] ?? Math.max(1, Math.abs(v ?? 0)) * 0.02, lejos = v => LEJOS[C.metrica] ?? Math.max(1, Math.abs(v)) * 0.25;
 
   const decimales = m => m === 'temperatura' ? 1 : M.decimals(m);
-  const valor = (v, m) => v == null ? '—' : M.number(v, decimales(m));
+  const valor = (v, m = C.metrica) => v == null ? '—' : D.num(v, decimales(m));
+  const leerNumero = t => M.leerNumero(t, MILES.includes(C?.metrica));
   const fecha = iso => new Intl.DateTimeFormat('es-CL', { timeZone: M.TZ, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
-  // Acepta coma o punto, como lo escriba cada persona.
-  const leerNumero = t => { const s = String(t ?? '').trim().replace(',', '.'); return s && Number.isFinite(Number(s)) ? Number(s) : null; };
 
   let C = null; // Todo lo que está pasando; null = no se está calibrando.
   const repintar = () => window.Panel.pintar();
+  const vigente = () => C.datos.ajustes.calibraciones[C.metrica], unidad = () => C.metrica === 'ph' ? '' : ' ' + vigente().unidad;
+  const nombreDe = p => guia(C.metrica).nombre(p.referencia, C.vasos.indexOf(p), vigente().unidad), ref = p => leerNumero(p.referencia);
+  const medidos = () => C.vasos.filter(p => p.crudo != null), actual = () => C.fase === 'medir' ? C.vasos[C.v] : null;
+  const nuevos = valores => valores.map((referencia, i) => ({ n: i, referencia, crudo: null, marco: null }));
 
   function pedir(ruta, cuerpo) {
     return M.json(window.Panel.rutaDe(C.q) + '/calibracion' + ruta, cuerpo && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), keepalive: true });
   }
 
-  // ---------- Pasos: 0 preparar, 1…N soluciones, N+1 revisar, N+2 listo ----------
-  const esCaptura = () => C.paso > 0 && C.paso <= C.puntos.length;
-  const puntoActual = () => esCaptura() ? C.puntos[C.paso - 1] : null;
-  const hacerPuntos = valores => valores.map((referencia, i) => ({ n: i, referencia, crudo: null, marco: null }));
+  // ---------- Lo medido se recuerda al salir ----------
+  const llave = () => 'microalgas.calibrar|' + C.q.clave + '|' + C.metrica;
+  function recordarAvance() {
+    try {
+      if (C.fase !== 'listo' && medidos().length) localStorage.setItem(llave(), JSON.stringify({ t: Date.now(), kit: C.kit, base: vigente().id || '', vasos: C.vasos }));
+      else localStorage.removeItem(llave());
+    } catch (e) { /* Modo privado */ }
+  }
+  function leerAvance() {
+    try {
+      const a = JSON.parse(localStorage.getItem(llave()) || 'null');
+      // Si entre medio se guardó otra calibración, lo anterior ya no sirve de base.
+      if (a && Date.now() - a.t < AVANCE_MS && a.base === (vigente().id || '') && a.vasos?.some(p => p.crudo != null)) return a;
+      localStorage.removeItem(llave());
+    } catch (e) { /* Modo privado */ }
+    return null;
+  }
 
+  // ---------- Vasos ----------
   // El juego que se usó la última vez; si no, el que mejor cubra el rango del cultivo.
   function kitInicial() {
-    const ultima = C.datos.historial.find(r => r.metrica === 'ph'), usados = ultima?.puntos.map(p => p.referencia).sort((a, b) => a - b).join();
-    const i = KITS.findIndex(k => k.map(leerNumero).join() === usados);
-    return i >= 0 ? i : mejorKit();
+    const ultima = C.datos.historial.find(r => r.metrica === 'ph'), usados = ultima?.puntos.map(p => p.referencia).sort((a, b) => a - b).join(), i = KITS.findIndex(k => k.map(leerNumero).join() === usados);
+    return i >= 0 ? i : KITS.reduce((mejor, k, j) => sinCubrir(k) < sinCubrir(KITS[mejor]) - 1e-9 ? j : mejor, 0);
   }
   // Cuánto del rango sano queda fuera de las soluciones: 0 = lo cubren completo.
   function sinCubrir(kit) {
     const r = C.q.rangos.ph, v = kit.map(leerNumero);
     return r ? Math.max(0, Math.min(...v) - r[0]) + Math.max(0, r[1] - Math.max(...v)) : 0;
   }
-  const mejorKit = () => KITS.reduce((mejor, k, i) => sinCubrir(k) < sinCubrir(KITS[mejor]) - 1e-9 ? i : mejor, 0);
-  function notaKit() {
-    const r = C.q.rangos.ph, mejor = mejorKit(), texto = r && 'el rango de este cultivo, de ' + D.num(r[0]) + ' a ' + D.num(r[1]) + '.';
-    if (!r) return 'Elige las que queden por debajo y por encima del pH de tu cultivo. Si alguna es distinta, podrás cambiar su valor.';
-    if (!sinCubrir(KITS[C.kit])) return 'Cubren ' + texto;
-    if (C.kit === mejor) return 'Son las que más se acercan. No cubren completo ' + texto;
-    return 'No cubren ' + texto + ' Si puedes, usa ' + KITS[mejor].join(' · ') + '.';
-  }
   function elegir(metrica) {
-    const kit = metrica === 'ph' ? kitInicial() : 0;
-    Object.assign(C, { metrica, kit, puntos: hacerPuntos(metrica === 'ph' ? KITS[kit] : guia(metrica).puntos), siguiente: 10, paso: 0, recta: null, aviso: null });
-    empezarPaso();
+    Object.assign(C, { metrica, kit: 0, v: 0, fase: 'medir', recta: null, aviso: null, siguiente: 10 });
+    const avance = leerAvance();
+    if (metrica === 'ph') C.kit = avance ? avance.kit : kitInicial();
+    C.vasos = avance ? avance.vasos : nuevos(metrica === 'ph' ? KITS[C.kit] : guia(metrica).vasos);
+    C.siguiente = 10 + C.vasos.length;
+    seguirCon();
+    if (avance) M.avisar('Seguimos donde quedaste: ' + D.contar(medidos().length, 'vaso medido', 'vasos medidos') + '.');
   }
-  function irAPaso(paso) { C.paso = paso; C.aviso = null; empezarPaso(); repintar(); requestAnimationFrame(() => document.querySelector('.paso[aria-current=step]')?.focus()); }
-  function empezarPaso() { Object.assign(C, { movio: false, valorInicio: C.datos.vivo.medidas[C.metrica]?.valor ?? null, quietaDesde: null }); }
-  function siguientePaso() {
-    const falta = C.puntos.findIndex(p => p.crudo == null);
-    irAPaso(falta < 0 ? C.puntos.length + 1 : falta + 1);
-    if (falta < 0) calcular();
+  // Al vaso que falta; si no falta ninguno, a revisar.
+  function seguirCon(i = C.vasos.findIndex(p => p.crudo == null)) {
+    Object.assign(C, { forzado: null, escribe: false, movio: false, quietaDesde: null, valorInicio: C.datos.vivo.medidas[C.metrica]?.valor ?? null, aviso: null });
+    if (i < 0) { C.fase = 'revisar'; calcular(); } else { C.fase = 'medir'; C.v = i; }
+    recordarAvance();
   }
+  function medirDeNuevo(ps) { for (const p of ps) { p.crudo = null; p.marco = null; } C.recta = null; seguirCon(C.vasos.indexOf(ps[0])); repintar(); }
   function capturar() {
-    const p = puntoActual(), l = lectura();
+    const p = actual(), l = lectura();
     if (!p || !l.puede) return;
-    const a = C.datos.ajustes.calibraciones[C.metrica];
     p.crudo = l.x.promedio_crudo;
-    p.marco = a.pendiente * p.crudo + a.intercepto;
-    C.recta = null;
-    C.tocado = Date.now();
-    siguientePaso();
+    p.marco = vigente().pendiente * p.crudo + vigente().intercepto;
+    Object.assign(C, { recta: null, tocado: Date.now() });
+    seguirCon();
+    repintar();
   }
 
   // Qué está haciendo la sonda ahora, dicho para quien la tiene en la mano.
   function lectura() {
-    const v = C.datos.vivo, x = v.activo ? v.medidas[C.metrica] : null, p = puntoActual(), a = C.datos.ajustes.calibraciones[C.metrica];
-    if (C.pausado) return { estado: 'esperando', texto: 'En pausa: el nodo volvió a medir como siempre' };
-    // Al guardar, la serie parte de nuevo y pasan unos segundos sin muestras: no es que el nodo se haya caído.
-    if (C.guardando) return { x, estado: 'moviendo', texto: 'Guardando en el nodo…' };
-    if (!x) return Date.now() - C.desde <= ESPERA_MS && C.paso === C.puntos.length + 2 ? { estado: 'quieto', texto: 'El nodo ya usa la nueva calibración' } : { estado: 'esperando', texto: Date.now() - C.desde > ESPERA_MS ? 'El nodo no responde. Revisa que tenga señal' : 'Esperando al nodo…' };
-    if (x.crudo == null || x.error === 'ADC_SATURADO') return { x, estado: 'mal', texto: ERRORES[x.error] || 'El sensor no responde: revisa su conexión' };
-    if (C.paso === C.puntos.length + 2) return { x, estado: 'quieto', texto: 'El nodo ya usa la nueva calibración' };
-    if (!p) return { x, estado: 'quieto', texto: 'El nodo responde bien' };
-    if (!x.estable || x.promedio_crudo == null) return { x, estado: 'moviendo', texto: 'Moviéndose. Espera a que se quede quieta' };
-    const cerca = IGUAL[C.metrica] ?? Math.max(1, Math.abs(x.valor ?? 0)) * 0.02, igual = C.puntos.find(o => o !== p && o.crudo != null && Math.abs((o.crudo - x.promedio_crudo) * a.pendiente) < cerca);
-    if (igual) return { x, estado: 'moviendo', texto: 'Marca lo mismo que antes. Cambia la sonda de ' + guia(C.metrica).que };
-    if (leerNumero(p.referencia) == null) return { x, estado: 'quieto', texto: 'Quieta: escribe el valor para capturar' };
-    if (C.sola && !C.movio) return { x, puede: true, estado: 'quieto', texto: 'Pon la sonda en su lugar: se captura sola' };
-    if (C.sola) return { x, puede: true, cuenta: true, estado: 'quieto', texto: 'Quieta: se captura sola en ' + Math.max(1, Math.ceil((SOLA_MS - (Date.now() - (C.quietaDesde ?? Date.now()))) / 1000)) + ' s' };
-    return { x, puede: true, estado: 'quieto', texto: 'Quieta: ya puedes capturar' };
+    const v = C.datos.vivo, x = v.activo ? v.medidas[C.metrica] : null, p = actual(), a = vigente(), r = p && ref(p), con = (estado, titulo, detalle, mas) => ({ x, estado, titulo, detalle, ...mas });
+    if (C.sinPanel) return con('espera', 'Sin conexión con el panel', 'Se vuelve a intentar solo. Lo medido no se pierde.');
+    if (C.pausado) return con('pausa', 'Quedó en pausa', 'Nadie tocó nada en 15 minutos y el nodo volvió a guardar sus mediciones.');
+    if (!x) return Date.now() - C.desde > ESPERA_MS ? con('aviso', 'El nodo no responde', 'Revisa que esté enchufado y cerca del Wi-Fi.') : con('espera', 'Hablando con el nodo…', 'Tarda unos segundos en empezar a medir seguido.');
+    if (x.crudo == null || x.error === 'ADC_SATURADO') return con('aviso', ERRORES[x.error] || 'El sensor no responde', 'Revisa la sonda y su conexión antes de calibrar.');
+    if (!p) return con('quieta', '', '');
+    const marca = valor(x.valor) + unidad(), quieta = x.estable && x.promedio_crudo != null, repetido = C.vasos.find(o => o !== p && o.crudo != null && Math.abs((o.crudo - x.promedio_crudo) * a.pendiente) < igual(x.valor));
+    if (quieta && repetido) return con('aviso', 'Marca lo mismo que en ' + nombreDe(repetido), 'Cambia la sonda de vaso.');
+    // «Sí, es ese vaso» vale para lo que marcaba al decirlo: si la sonda cambia de vaso, se vuelve a preguntar.
+    const forzado = C.forzado != null && x.valor != null && Math.abs(x.valor - C.forzado) < igual(x.valor);
+    // Con una calibración anterior buena, una lectura lejos del valor es casi siempre otro vaso o agua de enjuague.
+    if (a.valida && r != null && x.valor != null && Math.abs(x.valor - r) > lejos(r) && !forzado) return con('aviso', 'Todavía no parece ' + (C.metrica === 'ph' ? 'el vaso de ' : '') + nombreDe(p), 'Marca ' + marca + '. ' + (C.metrica === 'temperatura' ? 'Espera un poco o revisa lo que escribiste.' : 'Enjuaga la sonda y cámbiala de vaso.'), { duda: quieta });
+    if (!quieta) return con('espera', 'Se está moviendo, espera un poco', 'La captura se activa cuando se quede quieta.');
+    if (r == null) return con('espera', 'Ya está quieta', 'Escribe el valor para poder capturar.');
+    if (forzado) return con('aviso', 'Vas a usar ' + marca + ' para ' + nombreDe(p), 'Toca «Capturar». Al final se revisa si calza con los otros.', { puede: true });
+    const seg = Math.floor((Date.now() - (C.quietaDesde ?? Date.now())) / 1000);
+    if (C.sola && !C.movio) return con('quieta', 'Lista para el siguiente vaso', 'Pon la sonda en su lugar y se captura sola.', { puede: true });
+    if (C.sola) return con('quieta', 'Quieta. Se captura sola en ' + D.contar(Math.max(1, Math.ceil(SOLA_MS / 1000 - seg)), 'segundo', 'segundos'), 'Deja la sonda donde está.', { puede: true, cuenta: true });
+    return con('quieta', seg < 3 ? 'Ya está quieta' : 'Quieta hace ' + seg + ' segundos', 'Ya puedes capturar.', { puede: true });
   }
 
   // Con «Capturar sola»: primero tiene que moverse (se cambió de vaso) y después quedarse quieta un buen rato.
+  // Si marca lejos de lo esperado no captura: pregunta.
   function vigilar() {
-    if (!puntoActual()) return;
-    const l = lectura(), v = l.x?.valor;
-    if (l.x && (!l.x.estable || (v != null && C.valorInicio != null && Math.abs(v - C.valorInicio) > (IGUAL[C.metrica] ?? Math.abs(v) * 0.02)))) C.movio = true;
-    if (!lectura().cuenta) { C.quietaDesde = null; return; }
+    if (!actual()) return;
+    const x = lectura().x, v = x?.valor;
+    if (x && (!x.estable || (v != null && C.valorInicio != null && Math.abs(v - C.valorInicio) > igual(v)))) C.movio = true;
+    const l = lectura();
+    if (!l.puede) { C.quietaDesde = null; return; }
     C.quietaDesde ??= Date.now();
-    if (Date.now() - C.quietaDesde >= SOLA_MS) capturar();
+    if (l.cuenta && Date.now() - C.quietaDesde >= SOLA_MS) capturar();
   }
 
   // ---------- Conversación con el nodo ----------
-  async function abrir(q) {
-    const esta = C = { q, datos: null, metrica: null, puntos: [], paso: 0, sola: false, recta: null, aviso: null, guardando: null, falla: null, pausado: false, desde: Date.now(), renovado: Date.now(), tocado: Date.now() };
+  const MIO = 'microalgas.calibro'; // Cuándo este mismo equipo dejó de calibrar cada nodo.
+  async function abrir(q, metrica) {
+    let mio = 0;
+    try { mio = Number(sessionStorage.getItem(MIO + q.clave)) || 0; } catch (e) { /* Modo privado */ }
+    const esta = C = { q, pedida: metrica, datos: null, metrica: null, vasos: [], v: 0, fase: 'medir', sola: false, recta: null, aviso: null, guardando: null, falla: null, pausado: false, desde: Date.now(), renovado: Date.now(), tocado: Date.now(), alguien: q.d.calibrando && Date.now() - mio > 120000 };
     try {
       const datos = await pedir('');
       if (C !== esta) return;
       C.datos = datos;
-      const hay = Object.keys(datos.ajustes.calibraciones).sort((a, b) => ORDEN.indexOf(a) - ORDEN.indexOf(b)), toca = D.calibracion(q)?.pendientes.map(x => x.m) || [];
-      elegir(hay.find(m => toca.includes(m)) || hay[0]);
+      const hay = metricas(), toca = D.calibracion(q)?.pendientes.map(x => x.m) || [];
+      elegir(hay.includes(metrica) ? metrica : hay.find(m => toca.includes(m)) || hay[0]);
       await seguir();
-    } catch (e) { if (C === esta) { C.falla = e.message; repintar(); } }
+    } catch (e) { if (C === esta) { C.falla = e instanceof TypeError ? 'No se pudo hablar con el panel' : e.message; repintar(); } }
   }
+  const metricas = () => Object.keys(C.datos.ajustes.calibraciones).sort((a, b) => ORDEN.indexOf(a) - ORDEN.indexOf(b));
   async function seguir() {
     const esta = C;
     Object.assign(esta, { pausado: false, desde: Date.now(), renovado: Date.now(), tocado: Date.now() });
@@ -153,10 +162,11 @@
   function soltar() {
     clearInterval(C.reloj);
     C.pantalla?.release().catch(() => {});
+    try { sessionStorage.setItem(MIO + C.q.clave, Date.now()); } catch (e) { /* Modo privado */ }
     // Si esto no llega, el nodo sale solo del modo en 3 minutos.
     if (C.datos) pedir('/modo', { segundos: 0 }).catch(() => {});
   }
-  function salir() { if (C) { soltar(); C = null; } }
+  function salir() { if (C) { soltar(); C = null; if (ventana.open) ventana.close(); } }
   function pausar() { soltar(); C.pausado = true; repintar(); }
 
   async function consultar() {
@@ -171,13 +181,13 @@
       if (C !== esta) return;
       esta.datos = datos;
       esta.sinPanel = false;
-      // `desde`: la última vez que se supo del nodo.
+      // `desde`: la última vez que se supo del nodo. Al guardar, la serie parte de nuevo y tarda unos segundos.
       if (datos.vivo.activo || esta.guardando) esta.desde = Date.now();
       const g = esta.guardando;
       if (g && g.orden) {
-        const r = datos.ajustes.respuesta, vigente = datos.ajustes.calibraciones[g.metrica]?.id;
+        const r = datos.ajustes.respuesta, ahora = datos.ajustes.calibraciones[g.metrica]?.id;
         if (r.id === g.orden && r.error) { esta.guardando = null; esta.aviso = 'El nodo no pudo guardarla (' + r.error + '). Sigue con la anterior.'; }
-        else if (vigente === g.id) { esta.guardando = null; g.alConfirmar(); window.Panel.actualizar(); }
+        else if (ahora === g.id) { esta.guardando = null; g.alConfirmar(); window.Panel.actualizar(); }
         else if (Date.now() - g.desde > ESPERA_MS) { esta.guardando = null; esta.aviso = 'El nodo no confirmó el cambio. Revisa que tenga señal y vuelve a intentarlo.'; }
       } else if (!g) vigilar();
     } catch (e) { if (C === esta) esta.sinPanel = true; } finally { esta.ocupado = false; }
@@ -185,12 +195,12 @@
   }
 
   async function calcular() {
-    const esta = C, cuerpo = { metrica: esta.metrica, puntos: esta.puntos.map(p => ({ crudo: p.crudo, referencia: leerNumero(p.referencia) })) }, firma = esta.firma = JSON.stringify(cuerpo);
+    const esta = C, cuerpo = { metrica: esta.metrica, puntos: esta.vasos.map(p => ({ crudo: p.crudo, referencia: ref(p) })) }, firma = esta.firma = JSON.stringify(cuerpo);
     esta.recta = null;
     try {
       const recta = await pedir('/calcular', cuerpo);
       if (C === esta && esta.firma === firma) esta.recta = { ...recta, cuerpo };
-    } catch (e) { if (C === esta && esta.firma === firma) esta.aviso = e.message; }
+    } catch (e) { if (C === esta && esta.firma === firma) esta.recta = { error: e instanceof TypeError ? 'No se pudo hacer la cuenta: falta conexión con el panel' : e.message }; }
     if (C === esta) repintar();
   }
 
@@ -200,123 +210,110 @@
     repintar();
     try {
       const r = await pedir(ruta, cuerpo);
-      if (C === esta) Object.assign(esta.guardando, { id: r.id, orden: r.id_orden || r.id, desde: Date.now() });
-    } catch (e) { if (C === esta) { esta.guardando = null; esta.aviso = e.message; repintar(); } }
+      if (C === esta && esta.guardando) Object.assign(esta.guardando, { id: r.id, orden: r.id_orden || r.id, desde: Date.now() });
+    } catch (e) { if (C === esta) { esta.guardando = null; esta.aviso = e.message + '.'; repintar(); } }
   }
-  const guardar = () => mandar('/guardar', C.recta.cuerpo, () => irAPaso(C.puntos.length + 2));
-  const restaurar = id => mandar('/restaurar', { metrica: C.metrica, ...(id ? { id } : {}) }, () => { elegir(C.metrica); M.avisar(id ? 'Listo. El nodo volvió a esa calibración.' : 'Listo. El nodo volvió a los valores de fábrica.'); });
+  const guardar = () => { C.antes = vigente().id || ''; mandar('/guardar', C.recta.cuerpo, () => { C.fase = 'listo'; recordarAvance(); }); };
+  const restaurar = (id, alConfirmar) => mandar('/restaurar', { metrica: C.metrica, ...(id ? { id } : {}) }, alConfirmar || (() => { C.vasos = []; recordarAvance(); elegir(C.metrica); M.avisar(id ? 'Listo. El nodo volvió a esa calibración.' : 'Listo. El nodo volvió a los valores de fábrica.'); }));
 
-  async function recordar(dias) {
-    const { q, metrica } = C;
-    C.plazos = { ...C.plazos, [metrica]: dias };
-    repintar();
-    try { await window.Panel.enviar(window.Panel.rutaDe(q), 'PATCH', { recordar_calibracion: { [metrica]: dias } }); window.Panel.actualizar(); } catch (e) { if (C) { delete C.plazos[metrica]; C.aviso = e.message; repintar(); } }
+  // ---------- Calibraciones anteriores ----------
+  const ventana = h('dialog.anteriores', { id: 'anteriores', 'aria-labelledby': 'anteriores-titulo' });
+  document.body.append(ventana);
+  ventana.addEventListener('close', () => ventana.replaceChildren());
+  function verAnteriores() {
+    const m = C.metrica, lista = C.datos.historial.filter(r => r.metrica === m).slice(0, 6), enUso = () => h('span.en-uso', null, 'En uso'), volver = id => h('button.texto', { onclick: () => { ventana.close(); restaurar(id); } }, 'Volver a esta');
+    ventana.replaceChildren(h('h2', { id: 'anteriores-titulo' }, 'Calibraciones anteriores'), h('ul', null,
+      lista.map(r => h('li', null, h('span', null, h('b', null, fecha(r.guardada_en)), h('small', null, 'Con ' + D.juntar(r.puntos.map(p => valor(p.referencia, m) + unidad())))), r.vigente ? enUso() : volver(r.id))),
+      h('li', null, h('span', null, h('b', null, 'De fábrica'), h('small', null, 'Como venía el nodo, sin calibrar')), vigente().id ? volver(null) : enUso())),
+    h('div.pastillas', null, h('button.pastilla', { onclick: () => ventana.close() }, 'Cerrar')));
+    ventana.showModal();
   }
 
   // ---------- Lo que se ve ----------
-  function curva(serie) {
-    const v = serie.filter(x => x != null);
-    if (v.length < 2) return h('svg:svg.vivo-curva', { viewBox: '0 0 240 100', 'aria-hidden': 'true' });
-    const medio = (Math.max(...v) + Math.min(...v)) / 2, alto = Math.max(Math.max(...v) - Math.min(...v), C.metrica === 'ph' ? 0.3 : C.metrica === 'temperatura' ? 1 : Math.abs(medio) * 0.02 || 1) * 0.65, puntos = [...Array(24).fill(null), ...serie].slice(-24);
-    return h('svg:svg.vivo-curva', { viewBox: '0 0 240 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, h('svg:path', { d: D.trazo(puntos, medio - alto, medio + alto), 'vector-effect': 'non-scaling-stroke' }));
+  const principal = (texto, atributos) => h('button.pastilla.principal.mayor', atributos, texto);
+  const caja = (tono, titulo, detalle, boton) => h('div.estado-sonda', { role: 'status', 'data-tono': tono }, h('span', null, h('b', null, titulo), h('span', null, detalle)), boton);
+  const TONO = { quieta: 'bien', aviso: 'aviso', pausa: 'aviso', espera: 'calma' };
+
+  function tarjetas() {
+    const g = guia(C.metrica), malos = C.fase === 'revisar' && C.recta?.revisar?.vasos || [], ocupado = !!C.guardando;
+    return h('ol.vasos', { 'aria-label': 'Vasos', 'data-cuantos': C.vasos.length }, C.vasos.map((p, i) => {
+      const ahora = C.fase === 'medir' && i === C.v, hecho = p.crudo != null, mal = malos.includes(i) && malos.length < C.vasos.length, que = ahora ? 'Ahora' : mal ? (window.Panel.chico() ? 'No calza: ' : 'No calza, marcó ') + valor(p.marco) : hecho ? (window.Panel.chico() ? 'Marcó ' : 'Listo, marcó ') + valor(p.marco) : 'Falta';
+      const puede = !ahora && !ocupado && C.fase !== 'listo';
+      return h('li.vaso', { 'data-clave': 'vaso-' + p.n, 'data-fase': ahora ? 'ahora' : mal ? 'mal' : hecho ? 'hecho' : 'falta', 'aria-current': ahora ? 'step' : null }, h('span', null, que), h('b', null, nombreDe(p)),
+        hecho && puede && h('button', { 'aria-label': 'Medir de nuevo ' + nombreDe(p), onclick: () => medirDeNuevo([p]) }, window.Panel.chico() ? 'Repetir' : 'Medir de nuevo'), !hecho && puede && h('button', { 'aria-label': 'Empezar por ' + nombreDe(p), onclick: () => { seguirCon(i); repintar(); } }, window.Panel.chico() ? 'Medir este' : 'Empezar por este'),
+        ahora && C.vasos.length > 1 && h('button', { onclick: () => { C.vasos = C.vasos.filter(o => o !== p); seguirCon(); repintar(); } }, g.saltar));
+    }));
   }
 
-  function izquierda(c) {
-    const P = window.Panel, q = c.nodo, listo = C.metrica && !C.falla, l = listo ? lectura() : null, a = listo && C.datos.ajustes.calibraciones[C.metrica];
-    return P.mitad(null, {
-      clave: 'calibrar', claveArte: 'calibrar-' + q.dibujo, clase: '.calibrando', estado: l?.estado === 'mal' ? 'lejos' : l?.estado === 'esperando' ? 'sin' : 'ok', dibujo: t => A.ESPECIES[q.dibujo](t + 3, 88, 44, l?.estado === 'esperando' ? 0.4 : 1, true),
-      arriba: [h('strong.marca', null, 'Microalgas'), P.botonVolver(c)], titulo: 'Calibrar ' + q.nombre, sub: (q.donde ? q.donde + '. ' : '') + 'Lo que mide mientras calibras no entra al historial.',
-      cuerpo: listo && h('div.vivo', { 'data-lectura': l.estado, role: 'group', 'aria-label': 'Medición en vivo' },
-        h('div.vivo-valor', null, h('span', null, 'Marca ahora'), h('b', null, l.x ? valor(l.x.valor, C.metrica) : '—', h('small', null, C.metrica === 'ph' ? 'pH' : a.unidad)), l.x && a.unidad_cruda !== a.unidad && l.x.crudo != null && h('small.senal', null, 'Señal: ' + M.number(l.x.crudo, 0) + ' ' + a.unidad_cruda)),
-        curva(l.x ? l.x.serie : []),
-        h('p.lectura', null, h('span', { role: 'status' }, C.sinPanel ? 'Sin conexión con el panel. Reintentando…' : l.texto))),
-    });
+  function midiendo(l) {
+    const p = actual(), g = guia(C.metrica), r = ref(p), escribe = C.escribe || C.metrica !== 'ph', serie = (l.x?.serie || []).slice(-20), v = [...Array(Math.max(0, 20 - serie.length)).fill(null), ...serie], llega = v.some(x => x != null), minimo = { ph: 0.5, temperatura: 1.5 }[C.metrica] || Math.max(1, Math.abs(l.x?.valor || 0)) * 0.05;
+    const escala = window.Cerro.escala([...v, ...(r != null && llega ? [r] : [])], minimo), largo = valor(l.x?.valor).length;
+    return h('form.midiendo', { 'data-clave': 'medir', onsubmit: e => { e.preventDefault(); capturar(); } },
+      h('div.sonda', null, h('div', null, h('span', null, 'La sonda marca'), h('div.sonda-numero', { 'data-largo': largo > 5 ? 'mucho' : null }, l.x ? valor(l.x.valor) : '—', C.metrica !== 'ph' && h('small', null, vigente().unidad))),
+        escribe ? h('label.campo.sonda-valor', null, g.campo + (unidad() ? ' (' + vigente().unidad + ')' : ''), h('input', { valor: p.referencia, oninput: e => { p.referencia = e.target.value; Object.assign(C, { quietaDesde: null, forzado: null }); repintar(); }, inputmode: 'decimal', autocomplete: 'off', placeholder: 'Valor' }))
+          : h('div.sonda-meta', null, h('span', null, 'Debería dar cerca de'), h('b', null, p.referencia), h('button.texto', { onclick: () => { C.escribe = true; repintar(); } }, 'Mi envase dice otro valor'))),
+      h('div.sonda-cerro', null, window.Cerro.lona({ v, ...escala, meta: r, tinte: l.estado === 'aviso' ? 'tarde' : l.estado === 'quieta' ? 'ok' : 'sin', fs: 8 }, { etiqueta: 'Lectura de los últimos 40 segundos' })),
+      caja(TONO[l.estado], l.titulo, l.detalle, l.duda ? h('button.pastilla', { onclick: () => { C.forzado = l.x.valor; repintar(); } }, C.metrica === 'temperatura' ? 'Sí, está bien' : 'Sí, es ese vaso') : l.estado === 'pausa' && h('button.pastilla', { onclick: () => seguir().catch(e => { if (C) { C.aviso = e.message; repintar(); } }) }, 'Seguir')),
+      h('div.capturar', null, principal(l.puede ? 'Capturar' : l.estado === 'aviso' ? 'Todavía no' : 'Esperando', { type: 'submit', disabled: !l.puede }), h('label.marcar', null, h('input', { type: 'checkbox', marcado: C.sola, onchange: e => { C.sola = e.target.checked; C.quietaDesde = null; repintar(); } }), 'Capturar sola cuando se quede quieta')));
   }
 
-  function preparar() {
-    const g = guia(C.metrica);
-    return h('div.paso-cuerpo', null, h('p', null, g.materiales),
-      C.metrica === 'ph' && h('div.pregunta', null, h('b', { id: 'kit' }, '¿Qué soluciones tienes?'),
-        h('div.pastillas', { role: 'group', 'aria-labelledby': 'kit' }, KITS.map((k, i) => h('button.pastilla.alta', { 'aria-pressed': String(i === C.kit), onclick: () => { C.kit = i; C.puntos = hacerPuntos(k); repintar(); } }, k.join(' · ')))),
-        h('small', null, notaKit())),
-      h('div', null, h('button.pastilla.principal.alta', { onclick: () => { C.puntos.forEach(p => { p.crudo = null; }); irAPaso(1); } }, 'Empezar')));
+  const NUMEROS = ['', 'El', 'Los dos', 'Los tres', 'Los cuatro'];
+  function revisando() {
+    const r = C.recta, u = unidad(), n = C.vasos.length;
+    if (!r) return h('div.revisando', { 'data-clave': 'revisar' }, h('p.vacio', { role: 'status' }, 'Haciendo la cuenta…'));
+    if (r.error) return h('div.revisando', { 'data-clave': 'revisar' }, caja('aviso', 'No se puede calibrar así', r.error + '.'), h('div.capturar', null, principal('Medir todo de nuevo', { onclick: () => medirDeNuevo(C.vasos) }), h('button.texto', { onclick: () => { calcular(); repintar(); } }, 'Hacer la cuenta otra vez')));
+    const revisar = r.revisar, malos = (revisar?.vasos || []).map(i => C.vasos[i]).filter(Boolean), todos = malos.length === n, ojo = !revisar && (!r.valida || r.advertencias.length > 0), grande = revisar?.motivo === 'cambio_grande';
+    const corrida = Math.max(...C.vasos.map(p => Math.abs(p.marco - ref(p))));
+    const veredicto = revisar ? caja('aviso', revisar.texto.split(':')[0], (revisar.texto.split(': ')[1] ? D.enMayuscula(revisar.texto.split(': ')[1]) + '. ' : '') + 'Mientras tanto, el nodo sigue con la calibración de antes.')
+      : ojo ? caja('aviso', 'Se puede guardar, pero ojo', r.advertencias.join('. ') + '.')
+        : caja('bien', n > 1 ? NUMEROS[n] + ' vasos calzan' : 'Lista para guardar', vigente().valida ? (corrida < igual(ref(C.vasos[0])) * 2 ? 'Casi no cambió desde la vez anterior: la sonda está sana.' : 'La sonda se había corrido hasta ' + valor(corrida) + u + ' desde la vez anterior.') : 'Con esto el nodo queda calibrado.');
+    return h('div.revisando', { 'data-clave': 'revisar' },
+      h('table.comparacion', null, h('thead', null, h('tr', null, [C.metrica === 'ph' ? 'Vaso' : 'Valor real', 'Marcaba', 'Ahora marca', 'Diferencia'].map(t => h('th', { scope: 'col' }, t)))),
+        h('tbody', null, r.puntos.map((p, i) => h('tr', { 'data-mal': !!revisar && !todos && malos.includes(C.vasos[i]) }, h('th', { scope: 'row' }, C.metrica === 'ph' ? 'pH ' + valor(p.referencia) : valor(p.referencia) + u), h('td', null, valor(C.vasos[i]?.marco)), h('td', null, valor(p.valor)), h('td', null, valor(Math.abs(p.diferencia))))))),
+      veredicto, C.aviso && caja('aviso', 'No se guardó', C.aviso),
+      h('div.capturar', null, revisar ? principal(todos ? 'Medir todo de nuevo' : malos.length > 1 ? 'Medir los dos de nuevo' : 'Medir ' + (C.metrica === 'ph' ? 'el vaso de ' : '') + nombreDe(malos[0]), { onclick: () => medirDeNuevo(malos), disabled: !!C.guardando })
+        : principal(C.guardando ? 'Guardando en el nodo…' : ojo ? 'Guardar igual' : 'Guardar en el nodo', { onclick: guardar, disabled: !!C.guardando || C.pausado }),
+      // Una sonda nueva responde distinto con razón: se parte de cero y se vuelve a comparar.
+      grande ? h('button.texto', { disabled: !!C.guardando, onclick: () => restaurar(null, () => { seguirCon(); }) }, C.guardando ? 'Un momento…' : 'Cambié la sonda por otra')
+        : !revisar && n < MAXIMO_VASOS && !C.guardando && h('button.texto', { onclick: () => { const p = { n: C.siguiente++, referencia: '', crudo: null, marco: null }; C.vasos.push(p); seguirCon(C.vasos.length - 1); C.escribe = true; repintar(); } }, 'Agregar otro vaso')));
   }
 
-  function capturarPunto(p, l) {
-    const g = guia(C.metrica), u = C.metrica === 'ph' ? '' : ' (' + C.datos.ajustes.calibraciones[C.metrica].unidad + ')';
-    return h('form.paso-cuerpo', { onsubmit: e => { e.preventDefault(); capturar(); } }, h('p', null, g.instruccion),
-      h('div.captura', null,
-        h('label.campo', null, g.etiqueta + u, h('input', { valor: p.referencia, oninput: e => { p.referencia = e.target.value; C.quietaDesde = null; repintar(); }, inputmode: 'decimal', autocomplete: 'off', placeholder: 'Escribe el valor' })),
-        h('button.pastilla.principal.alta', { type: 'submit', disabled: !l.puede }, leerNumero(p.referencia) == null ? 'Escribe el valor' : l.puede ? 'Capturar' : l.estado === 'moviendo' ? 'Esperando a la sonda…' : 'Esperando…')),
-      h('div.captura-pie', null,
-        h('label.marcar', null, h('input', { type: 'checkbox', marcado: C.sola, onchange: e => { C.sola = e.target.checked; C.quietaDesde = null; repintar(); } }), 'Capturar sola cuando se quede quieta'),
-        C.puntos.length > 1 && h('button.texto', { onclick: () => { C.puntos = C.puntos.filter(o => o !== p); siguientePaso(); } }, g.saltar)));
+  function listo(c) {
+    const P = window.Panel, q = c.nodo, m = C.metrica, plazo = q.d.recordar_calibracion?.[m] ?? 30, cal = D.calibracion(q), otra = metricas().find(x => x !== m && cal?.pendientes.some(y => y.m === x));
+    // El siguiente que toca, de los que tienen señal: así se recorren todos sin volver a la lista.
+    const otro = !otra && c.lista.find(o => o !== q && P.propio(o) && o.e !== 'sin' && o.causa !== 'falla' && o.causa !== 'duda' && D.calibracion(o)?.pendientes.length), previa = C.antes !== undefined && C.antes !== vigente().id && (!C.antes || C.datos.historial.some(r => r.id === C.antes));
+    return h('div.guardada', { 'data-clave': 'listo' }, h('div', null, h('h2', null, 'Guardado en el nodo'), h('p', null, q.nombre + ' ya mide con la calibración nueva, y la recuerda aunque se apague.' + (plazo ? ' Te avisamos el ' + D.diaYMes.format(Date.now() + plazo * 86400000) + ', cuando toque otra vez.' : ''))),
+      C.aviso && caja('aviso', 'No se pudo', C.aviso),
+      h('div.pastillas', null, otra ? h('button.pastilla.principal.alta', { onclick: () => { elegir(otra); repintar(); } }, 'Calibrar ' + P.medida(otra)) : otro ? h('a.pastilla.principal.alta', P.enlace({ vista: 'calibrar', nodo: otro.clave, medida: null }, { reemplazar: true }), 'Seguir con ' + otro.nombre) : h('button.pastilla.principal.alta', { onclick: P.volver }, 'Terminar'),
+        previa && h('button.pastilla.alta', { disabled: !!C.guardando, onclick: () => restaurar(C.antes) }, C.guardando ? 'Un momento…' : 'Volver a la calibración anterior')));
   }
 
-  function revisar() {
-    const r = C.recta, m = C.metrica, g = guia(m), a = C.datos.ajustes.calibraciones[m], u = m === 'ph' ? '' : ' ' + a.unidad, ojo = r && (!r.valida || r.advertencias.length > 0);
-    const corrida = r && Math.max(...C.puntos.map(p => Math.abs(p.marco - leerNumero(p.referencia))));
-    return h('div.paso-cuerpo', null,
-      r && h('table.comparacion', null, h('thead', null, h('tr', null, [g.columna, 'Marcaba', 'Va a marcar'].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', null, r.puntos.map((p, i) => h('tr', null, h('th', { scope: 'row' }, valor(p.referencia, m) + u), h('td', null, valor(C.puntos[i]?.marco, m) + u), h('td', null, valor(p.valor, m) + u))))),
-      r ? h('p.veredicto', { 'data-tono': ojo ? 'aviso' : 'bien' }, ojo ? (r.advertencias.join('. ') || 'Los puntos no quedan bien alineados') + '.' : 'Todo calza: la mayor diferencia es de ' + valor(r.peor_diferencia, m) + u + '.' + (a.id ? ' La sonda se había corrido hasta ' + valor(corrida, m) + u + ' desde la vez anterior.' : ''))
-        : !C.aviso && h('p', null, 'Haciendo la cuenta…'),
-      h('div.pastillas', null,
-        h('button.pastilla.principal.alta', { disabled: !r || !!C.guardando || C.pausado, onclick: guardar }, C.guardando ? 'Guardando en el nodo…' : ojo ? 'Guardar igual' : 'Guardar en el nodo'),
-        C.puntos.length < MAXIMO_PUNTOS && !C.guardando && h('button.texto', { onclick: () => { C.puntos.push({ n: C.siguiente++, referencia: '', crudo: null, marco: null }); siguientePaso(); } }, 'Agregar otra ' + g.que)));
-  }
-
-  function listo(metricas) {
-    const P = window.Panel, m = C.metrica, plazo = C.plazos?.[m] ?? C.q.d.recordar_calibracion?.[m] ?? 30, otra = metricas.find(x => x !== m && D.PRINCIPALES.includes(x)) || metricas.find(x => x !== m);
-    return h('div.paso-cuerpo', null, h('p', null, 'El nodo confirmó el cambio y lo recuerda aunque se apague. Enjuaga la sonda y devuélvela al cultivo antes de terminar.'),
-      h('div.pregunta', null, h('b', { id: 'recordar' }, '¿Cuándo te recordamos volver a calibrar?'),
-        h('div.pastillas', { role: 'group', 'aria-labelledby': 'recordar' }, [[15, 'En 15 días'], [30, 'En 30 días'], [60, 'En 60 días'], [0, 'No recordar']].map(([z, t]) => h('button.pastilla', { 'aria-pressed': String(z === plazo), onclick: () => recordar(z) }, t)))),
-      h('div.pastillas', null, h('button.pastilla.principal.alta', { onclick: P.volver }, 'Terminar'), otra && h('button.pastilla.alta', { onclick: () => { elegir(otra); repintar(); } }, 'Calibrar ' + P.medida(otra)[0])));
-  }
-
-  function pasos(metricas) {
-    const N = C.puntos.length, fin = C.paso === N + 2, l = lectura(), u = C.datos.ajustes.calibraciones[C.metrica].unidad, g = guia(C.metrica), sinTocar = !fin && !C.guardando;
-    const paso = (i, clave, titulo, resumen, accion, cuerpo) => {
-      const hecho = i < C.paso || fin, ahora = i === C.paso;
-      return h('li.paso', { 'data-clave': C.metrica + '-' + clave, 'data-fase': ahora ? 'ahora' : hecho ? 'hecho' : 'despues', 'aria-current': ahora ? 'step' : null, tabindex: ahora ? '-1' : null },
-        h('span.paso-numero', { 'aria-hidden': 'true' }, hecho ? '✓' : i + 1),
-        h('div', null, h('div.paso-cabeza', null, h('h2', null, titulo), hecho && !ahora && h('span', null, resumen, sinTocar && accion)), ahora && cuerpo()));
-    };
-    return h('ol.pasos', { 'data-revisa': C.paso > N }, [
-      paso(0, 'preparar', 'Prepara', C.metrica === 'ph' ? D.contar(N, 'solución', 'soluciones') : 'Listo', h('button.texto', { onclick: () => irAPaso(0) }, 'Empezar de nuevo'), preparar),
-      ...C.puntos.map((p, i) => paso(i + 1, 'punto-' + p.n, g.nombre(p.referencia, p.n < 10 ? p.n : i, u), p.marco == null ? '' : 'Marcó ' + valor(p.marco, C.metrica) + (C.metrica === 'ph' ? '' : ' ' + u), h('button.texto', { onclick: () => { p.crudo = null; C.recta = null; irAPaso(i + 1); } }, 'Repetir'), () => capturarPunto(p, l))),
-      paso(N + 1, 'revisar', 'Revisa y guarda', 'Guardada en el nodo', null, revisar),
-      fin && paso(N + 2, 'listo', C.metrica === 'ph' ? 'pH calibrado' : window.Panel.medida(C.metrica)[1], '', null, () => listo(metricas)),
-    ]);
-  }
-
-  function anteriores() {
-    const m = C.metrica, lista = C.datos.historial.filter(r => r.metrica === m), a = C.datos.ajustes.calibraciones[m];
-    if (!lista.length && !a.id) return null;
-    const volver = id => h('button.texto', { disabled: !!C.guardando || C.pausado, onclick: () => restaurar(id) }, 'Volver a esta'), enUso = () => h('span.en-uso', null, 'En uso');
-    return h('details.anteriores', { 'data-clave': 'anteriores-' + m }, h('summary', null, 'Calibraciones anteriores'),
-      h('ul', null,
-        lista.slice(0, 8).map(r => h('li', null, h('span', null, h('b', null, fecha(r.guardada_en)), h('small', null, r.puntos.map(p => valor(p.referencia, m)).join(' · ') + (r.valida ? '' : ' · sin validar'))), r.vigente ? enUso() : volver(r.id))),
-        h('li', null, h('span', null, h('b', null, 'De fábrica'), h('small', null, 'Sin calibrar')), a.id ? volver(null) : enUso())));
-  }
-
-  function derecha() {
-    const P = window.Panel, cabeza = medidas => h('div.detalle-cabeza', null, h('div.pastillas', { role: 'group', 'aria-label': 'Qué medida calibrar' }, medidas), h('a.todas', P.enlace({ vista: 'calibraciones' }), 'Todas las calibraciones'));
-    const seccion = (medidas, clave, ...cuerpo) => h('section.detalle.papel.guiado', { 'aria-label': 'Pasos' }, cabeza(medidas), h('div.detalle-cuerpo', { 'data-clave': clave }, cuerpo));
-    if (C.falla) return seccion(null, 'falla', h('p.error', { role: 'alert' }, C.falla + '.'), h('div', null, h('button.pastilla.principal.alta', { onclick: P.volver }, 'Volver')));
-    if (!C.metrica) return seccion(null, 'hablando', h('p.situacion', null, 'Hablando con el nodo…'));
-    const metricas = Object.keys(C.datos.ajustes.calibraciones).sort((a, b) => ORDEN.indexOf(a) - ORDEN.indexOf(b)), N = C.puntos.length, fin = C.paso === N + 2, info = D.calibracion(C.q)?.de(C.metrica), sujeto = P.medida(C.metrica)[0];
-    return seccion(metricas.map(m => P.pastilla(M.label(m), m === C.metrica, { disabled: !!C.guardando, onclick: () => { if (m !== C.metrica) { elegir(m); repintar(); } } })), 'calibrar-' + C.metrica,
-      h('p.situacion', null, h('b.cuenta', null, fin ? 'Todo listo. ' : 'Paso ' + (C.paso + 1) + ' de ' + (N + 2) + '. '), h('span', null, fin ? 'Calibración guardada recién.' : sujeto.charAt(0).toUpperCase() + sujeto.slice(1) + (!info || info.nunca ? ' todavía no se ha calibrado.' : ' se calibró ' + (info.dias == null ? 'antes' : D.haceDias(info.dias).toLowerCase()) + '.') + ' Puedes parar cuando quieras: nada cambia hasta que guardes.')),
-      C.pausado && h('div.tarjeta', { 'data-tono': 'aviso' }, h('div', null, h('b', null, 'Quedó en pausa'), h('span', null, 'Nadie tocó nada en 15 minutos y el nodo volvió a guardar sus mediciones. Lo que ya capturaste sigue aquí.')), h('button.pastilla.principal', { onclick: () => seguir().catch(e => { if (C) { C.aviso = e.message; repintar(); } }) }, 'Seguir')),
-      C.aviso && h('p.veredicto', { role: 'alert', 'data-tono': 'aviso' }, C.aviso),
-      pasos(metricas), anteriores());
+  function encabezado(c) {
+    const P = window.Panel, volver = P.botonVolver(c, C.fase === 'listo' || C.falla || !C.metrica ? null : 'Seguir después');
+    if (!C.metrica || C.falla) return h('div.detalle-cabeza.solo-grande', null, volver);
+    const ms = metricas(), n = medidos().length, libre = C.fase === 'medir' && !n;
+    const anteriores = (clase, texto) => h('button.texto.' + clase, { disabled: !!C.guardando, onclick: verAnteriores }, texto);
+    return [h('div.detalle-cabeza', null, h('span.solo-grande', null, volver), ms.length > 1 && h('div.pastillas.juntas', { role: 'group', 'aria-label': 'Qué medida calibrar' }, ms.map(m => P.pastilla(M.label(m), m === C.metrica, { disabled: !!C.guardando, onclick: () => { if (m !== C.metrica) { elegir(m); repintar(); } } }))), C.fase !== 'listo' && anteriores('solo-chico', 'Anteriores')),
+      C.alguien && C.fase === 'medir' && h('p.estado-sonda', { 'data-tono': 'aviso' }, h('span', null, h('b', null, 'Alguien más está calibrando este nodo'), h('span', null, 'Pónganse de acuerdo: vale lo último que se guarde.')), h('button.pastilla', { onclick: () => { C.alguien = false; repintar(); } }, 'Entendido')),
+      C.fase !== 'listo' && h('div.antes-de-medir' + (libre && C.metrica !== 'ph' ? '.solo-grande' : ''), null, libre && C.metrica === 'ph' ? h('div.kits', null, h('span', { id: 'kit' }, 'Tus soluciones'), h('div.pastillas.juntas', { role: 'group', 'aria-labelledby': 'kit' }, KITS.map((k, i) => P.pastilla(k.join(' · '), i === C.kit, { onclick: () => { C.kit = i; C.vasos = nuevos(k); seguirCon(); repintar(); } }))))
+        : h('span' + (n ? '' : '.solo-grande'), null, n ? D.contar(n, 'vaso medido', 'vasos medidos') + ', no se pierde si sales' : 'Nada cambia en el nodo hasta que guardes'), anteriores('solo-grande', 'Calibraciones anteriores'))];
   }
 
   function vista(c) {
-    if (C?.q.clave !== c.nodo.clave) { salir(); abrir(c.nodo); }
-    C.q = c.nodo;
-    return [izquierda(c), derecha()];
+    const P = window.Panel, q = c.nodo;
+    if (C?.q.clave !== q.clave) { salir(); abrir(q, P.E.medida); }
+    C.q = q;
+    const l = C.metrica && !C.falla ? lectura() : null, g = guia(C.metrica), p = l && actual(), revisar = C.recta?.revisar || C.recta?.error, lista = C.fase === 'listo';
+    const titulo = C.falla ? 'No se puede calibrar ahora' : !l ? 'Hablando con el nodo…' : lista ? D.enMayuscula(P.medida(C.metrica).replace(/^(el|la|los) /, '')) + (/^la /.test(P.medida(C.metrica)) ? ' calibrada' : ' calibrado') : p ? g.poner(p.referencia, nombreDe(p)) : revisar ? 'Falta medir algo de nuevo' : 'Revisa antes de guardar';
+    const pasos = !l ? [] : lista ? ['Enjuaga la sonda', 'Devuélvela al cultivo'] : p ? g.pasos : ['Mira que las diferencias sean chicas', 'Si un vaso no calza, mídelo de nuevo'], corto = !l ? '' : lista ? 'Enjuaga la sonda y devuélvela al cultivo.' : p ? g.corto : 'Si un vaso no calza, mídelo de nuevo.';
+    return [
+      P.mitad(c, {
+        clave: 'calibrar-' + titulo, claveArte: 'calibrar-' + q.dibujo, clase: '.calibrando', arriba: [P.botonVolver(c, lista ? null : 'Seguir después'), h('span.apoyo', null, q.nombre)], dibujo: (t, a, b) => A.ESPECIES[q.dibujo](t + 3, a, b, l && l.estado !== 'espera' ? 1 : 0.5, true),
+        titulo, sub: h('span', null, h('span.solo-chico', null, corto), h('span.solo-grande', null, [q.nombre, q.donde].filter(Boolean).join(', '))), cuerpo: pasos.length > 0 && h('ol.instrucciones.solo-grande', null, pasos.map(x => h('li', null, x))),
+      }),
+      P.detalle('calibrar-' + (C.metrica || '') + C.fase, encabezado(c), C.falla ? h('div.guardada', null, h('div', null, h('p', { role: 'alert' }, C.falla + '.')), h('div.pastillas', null, h('button.pastilla.principal.alta', { onclick: () => { C = null; repintar(); } }, 'Volver a intentar')))
+        : !l ? h('p.vacio', { role: 'status' }, 'Tarda unos segundos…') : [C.fase !== 'listo' && tarjetas(), lista ? listo(c) : p ? midiendo(l) : revisando()]),
+    ];
   }
 
   for (const evento of ['pointerdown', 'keydown']) window.addEventListener(evento, () => { if (C) C.tocado = Date.now(); }, { passive: true });

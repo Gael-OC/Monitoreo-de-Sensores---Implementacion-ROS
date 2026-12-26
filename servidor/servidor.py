@@ -343,8 +343,10 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
             desde_iso, hasta_iso = a_iso(comienzo), a_iso(termino)
         except ValueError as error:
             raise HTTPException(422, str(error))
-        if termino <= comienzo or termino - comienzo > timedelta(days=31):
-            raise HTTPException(422, 'Selecciona un rango válido de hasta 31 días')
+        # Por hora caben tres meses en una sola planilla; por minuto son sesenta veces más filas.
+        maximo = 93 if resolucion == 'hora' else 31
+        if termino <= comienzo or termino - comienzo > timedelta(days=maximo):
+            raise HTTPException(422, f'Selecciona un rango válido de hasta {maximo} días')
         consulta = {
             'gateway_id': gateway,
             'nodo': nodo.upper(),
@@ -357,13 +359,10 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
         return filas
 
     @app.get('/')
+    @app.get('/historial')
     @app.get('/nodos')  # Dirección antigua: los nodos ahora viven en la página principal.
     def pagina_principal():
         return FileResponse(CARPETA_PANEL / 'index.html')
-
-    @app.get('/historial')
-    def pagina_historial():
-        return FileResponse(CARPETA_PANEL / 'historial.html')
 
     @app.get('/pared')
     def pagina_pared():
@@ -491,6 +490,8 @@ def crear_app(config: Configuracion | None = None, *, publicador_orden=None) -> 
     def guardar_calibracion(gateway: str, nodo: str, datos: CalculoCalibracion):
         registro, ajustes = registro_de(gateway, nodo)
         recta = recta_de(ajustes, datos)
+        if recta['revisar']:
+            raise HTTPException(422, recta['revisar']['texto'])
         ahora = ahora_utc()
         identificador = ahora.strftime(FORMATO_ID)
         enviar = {'id': identificador, **{c: recta[c] for c in ('metrica', 'pendiente', 'intercepto', 'valida')}}

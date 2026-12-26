@@ -1,16 +1,21 @@
 'use strict';
-// De las lecturas a lo que se muestra: edificios, estado de cada nodo en palabras simples,
-// su cultivo y su calibración, las 24 horas de cada uno y las curvas. No dibuja nada.
+// De las lecturas a lo que se muestra: edificios, estado de cada nodo en palabras simples, desde cuándo está así,
+// su cultivo y su calibración, y las horas de cada uno. No dibuja nada.
 (function () {
-  const M = window.Monitor, HORA = 3600000;
+  const M = window.Monitor, HORA = 3600000, MINUTO = 60000;
   // Sin un rango escrito, un nodo está «lejos del resto» si su pH se separa más que esto de la mediana de los
   // que tienen su mismo cultivo.
   const LEJOS_PH = 0.6, MINIMO_PARA_COMPARAR = 3;
-  const horaChile = new Intl.DateTimeFormat('es-CL', { timeZone: M.TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const formato = opciones => new Intl.DateTimeFormat('es-CL', { timeZone: M.TZ, ...opciones });
+  const horaChile = formato({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), diaYMes = formato({ day: 'numeric', month: 'long' }), diaCorto = formato({ day: 'numeric', month: 'short' }), semana = formato({ weekday: 'long', day: 'numeric' });
 
   const num = (v, d = 1) => v == null ? '—' : Number(v).toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  // El pH siempre con dos decimales y la temperatura con uno, en todas las pantallas.
+  const DECIMALES = { ph: 2, temp: 1 }, UNIDAD = { ph: '', temp: ' °C' };
+  const cifra = (c, v) => num(v, DECIMALES[c]);
   const dos = n => String(n).padStart(2, '0');
   const enMinuscula = s => s.charAt(0).toLowerCase() + s.slice(1).replace(/^h/, 'H');
+  const enMayuscula = s => s.startsWith('pH') ? s : s.charAt(0).toUpperCase() + s.slice(1);
   const ok = xs => xs.filter(v => v != null);
   const contar = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
   const juntar = xs => xs.join(', ').replace(/, ([^,]+)$/, ' y $1');
@@ -23,41 +28,64 @@
   // Una prueba en seco o una calibración mide cualquier cosa: no se compara con los cultivos.
   const comparable = contexto => contexto !== 'prueba_en_seco' && contexto !== 'calibracion';
 
+  // ---------- Fechas ----------
+  const fechaChile = new Intl.DateTimeFormat('en-CA', { timeZone: M.TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const claveDia = t => fechaChile.format(t);
+  const diasAtras = t => Math.round((Date.parse(claveDia(Date.now())) - Date.parse(claveDia(t))) / 86400000);
+  const desdeTexto = t => { const n = diasAtras(t); return 'desde ' + (n === 0 ? 'las ' + enPunto(t) : n === 1 ? 'ayer a las ' + enPunto(t) : 'el ' + diaYMes.format(t)); };
+  const haceTexto = t => 'hace ' + M.ageText(Math.max(60, (Date.now() - t) / 1000));
+  // El instante en que empieza un día en Chile, con o sin horario de verano.
+  function medianoche(dia) {
+    const [y, m, d] = dia.split('-').map(Number), partes = new Intl.DateTimeFormat('en-GB', { timeZone: M.TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    let t = Date.UTC(y, m - 1, d);
+    for (let i = 0; i < 3; i++) { const p = Object.fromEntries(partes.formatToParts(new Date(t)).map(x => [x.type, x.value])); t += Date.UTC(y, m - 1, d) - Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second); }
+    return t;
+  }
+
   // Una medición «sospechosa» (por ejemplo, un sensor saturado) se muestra con su aviso, pero no entra en los
   // promedios, salvo que sea lo único que hay.
-  const CORTAS = { ph: 'ph', temperatura: 'temp' };
+  const CORTAS = { ph: 'ph', temperatura: 'temp' }, LARGAS = { ph: 'ph', temp: 'temperatura' };
   const dudosas = mediciones => Object.keys(CORTAS).filter(k => mediciones?.[k]?.calidad === 'sospechosa' && mediciones[k].valor != null).map(k => CORTAS[k]);
-  const media = (qs, c) => { const con = qs.filter(q => q[c] != null), claros = con.filter(q => !q.dudas.includes(c)); return prom((claros.length ? claros : con).map(q => q[c])); };
+  // Un promedio cuenta solo los que están en cultivo: una prueba o una calibración lo movería sin razón.
+  const enCultivo = qs => { const si = qs.filter(q => comparable(q.contexto)); return si.length ? si : qs; };
+  const media = (qs, c) => { const con = enCultivo(qs).filter(q => q[c] != null), claros = con.filter(q => !q.dudas.includes(c)); return prom((claros.length ? claros : con).map(q => q[c])); };
 
   // ---------- Rango sano ----------
   // Lo escribe cada persona para su cepa, al configurar el nodo. Sin rango, se compara con el resto.
-  const RANGOS = { ph: 'rango_ph', temp: 'rango_temperatura' }, UNIDAD = { ph: '', temp: ' °C' };
+  const RANGOS = { ph: 'rango_ph', temp: 'rango_temperatura' };
   const rangosDe = d => Object.fromEntries(Object.entries(RANGOS).map(([c, campo]) => [c, d[campo]?.length === 2 ? d[campo] : null]));
   const fueraDe = (x, rangos) => Object.fromEntries(['ph', 'temp'].map(c => [c, rangos[c] && x[c] != null && !x.dudas.includes(c) ? (x[c] > rangos[c][1] ? 'alto' : x[c] < rangos[c][0] ? 'bajo' : null) : null]));
   const rangoComun = (qs, c) => qs.length && qs.every(q => q.rangos[c] && q.rangos[c].join() === qs[0].rangos[c]?.join()) ? qs[0].rangos[c] : null;
+  const decirRango = (c, r) => cifra(c, r[0]) + ' a ' + cifra(c, r[1]) + UNIDAD[c];
   const alLado = (c, como) => c === 'ph' ? 'pH ' + como : 'Temperatura ' + (como === 'alto' ? 'alta' : 'baja');
-  // Con un decimal, 8,44 y 8,4 se leen igual: ahí se muestran dos.
-  const junto = (v, limite) => num(v) === num(limite) ? num(v, 2) : num(v);
-  function fraseRango(q, fuera) {
+  const conArticulo = (c, como) => c === 'ph' ? 'el pH ' + como : 'la temperatura ' + (como === 'alto' ? 'alta' : 'baja');
+  function decirFuera(q, fuera) {
     const cs = ['ph', 'temp'].filter(c => fuera[c]);
-    if (cs.length === 2) return { corto: 'pH y temperatura fuera de su rango', frase: 'Marca pH ' + num(q.ph) + ' (sano de ' + num(q.rangos.ph[0]) + ' a ' + num(q.rangos.ph[1]) + ') y ' + num(q.temp) + ' °C (sano de ' + num(q.rangos.temp[0]) + ' a ' + num(q.rangos.temp[1]) + ')' };
-    const c = cs[0], alta = fuera[c] === 'alto', limite = q.rangos[c][alta ? 1 : 0];
-    return { corto: alLado(c, fuera[c]) + ' para su cultivo', frase: 'Está en ' + junto(q[c], limite) + UNIDAD[c] + ' y su rango ' + (alta ? 'llega a ' : 'parte en ') + num(limite) + UNIDAD[c] };
+    if (cs.length === 2) return { medida: 'ph', corto: 'pH y temperatura fuera de su rango', titulo: 'tiene el pH y la temperatura fuera de su rango', frase: 'El pH está en ' + cifra('ph', q.ph) + ' y lo sano es de ' + decirRango('ph', q.rangos.ph) + '. La temperatura está en ' + cifra('temp', q.temp) + ' y lo sano es de ' + decirRango('temp', q.rangos.temp) };
+    const c = cs[0], alta = fuera[c] === 'alto';
+    return { medida: c, corto: alLado(c, fuera[c]), titulo: 'tiene ' + conArticulo(c, fuera[c]), frase: 'Está en ' + cifra(c, q[c]) + UNIDAD[c] + ' y su rango ' + (alta ? 'llega a ' : 'parte en ') + cifra(c, q.rangos[c][alta ? 1 : 0]) };
   }
 
   // ---------- Nodos ----------
-  // Cada nodo queda con: e (ok, tarde, sin, lejos), mal, corto y frase (qué pasa, sin palabras técnicas),
-  // y fuera (qué medida se salió y hacia dónde).
+  // Cada nodo queda con: e (ok, tarde, sin, lejos), mal, causa y medida (qué lo dejó así), corto («pH alto»),
+  // titulo («tiene el pH alto», para poner después del nombre), frase (el detalle) y fuera (hacia dónde se salió).
   function leer(devices, pasado) {
     const lista = devices.map(d => {
-      const st = M.status(d, pasado), m = d.ultima?.mediciones || {}, valor = k => M.esInvalida(m[k]) ? null : m[k].valor;
+      const st = M.status(d, pasado), m = d.ultima?.mediciones || {}, valor = k => M.esInvalida(m[k]) ? null : m[k].valor, rangos = rangosDe(d);
       const nombre = d.alias && d.alias !== d.nodo ? d.alias : 'Nodo ' + dos(d.num);
-      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), cultivo: (d.cultivo || '').trim(), grupo: plano(d.cultivo), rangos: rangosDe(d), contexto: d.calibrando ? 'calibracion' : d.ultima?.contexto || d.contexto, falla: ['ph', 'temperatura'].filter(k => m[k] && M.esInvalida(m[k])), dudas: dudosas(m), otraMala: Object.keys(m).some(k => !CORTAS[k] && (m[k]?.calidad === 'sospechosa' || m[k]?.calidad === 'invalida')) };
+      // Lo que debería medir y no mide: porque falló, o porque no llegó y tiene rango o calibración.
+      const falla = d.ultima ? ['ph', 'temperatura'].filter(k => M.esInvalida(m[k]) && (m[k] || rangos[CORTAS[k]] || d.calibraciones?.[k])) : [];
+      return { d, id: dos(d.num), clave: d._id, nombre, conNumero: d.numeroPropio || nombre.startsWith('Nodo '), st, edad: st.age, ph: valor('ph'), temp: valor('temperatura'), cultivo: (d.cultivo || '').trim(), grupo: plano(d.cultivo), rangos, contexto: d.calibrando ? 'calibracion' : d.ultima?.contexto || d.contexto, falla, dudas: dudosas(m), otraMala: Object.keys(m).some(k => !CORTAS[k] && (m[k]?.calidad === 'sospechosa' || m[k]?.calidad === 'invalida')) };
     });
     const vivos = lista.filter(q => q.st.state === 'ok' || q.st.state === 'late'), comparables = vivos.filter(q => comparable(q.contexto) && q.ph != null && !q.dudas.includes('ph'));
     const medios = mediosDe(comparables.map(q => [q.grupo, q.ph]));
-    for (const q of lista) Object.assign(q, { fuera: {} }, estadoDe(q, comparables.includes(q) && !q.rangos.ph ? medios.get(q.grupo) ?? null : null));
+    for (const q of lista) { Object.assign(q, { fuera: {}, causa: null, medida: null }, estadoDe(q, comparables.includes(q) && !q.rangos.ph ? medios.get(q.grupo) ?? null : null)); q.breve = abreviar(q); }
     return lista;
+  }
+  // Lo mismo en dos palabras, para los espacios chicos.
+  function abreviar(q) {
+    const ph = q.medida === 'ph', como = q.fuera[q.medida];
+    return { senal: 'Sin señal', falla: ph ? 'Sin pH' : 'Sin °C', duda: ph ? 'pH dudoso' : '°C dudosos', rango: q.fuera.ph && q.fuera.temp ? 'Fuera de rango' : ph ? 'pH ' + como : (como === 'alto' ? 'Muy cálido' : 'Muy frío'), resto: 'pH distinto', otra: 'Otra medida', tarda: 'Atrasado' }[q.causa] || q.corto;
   }
 
   // La mediana del pH de cada cultivo, si tiene suficientes nodos para comparar.
@@ -67,23 +95,22 @@
     return new Map([...grupos].filter(([, v]) => v.length >= MINIMO_PARA_COMPARAR).map(([grupo, v]) => [grupo, mediana(v)]));
   }
 
+  const NOMBRE = { ph: 'el pH', temperatura: 'la temperatura' };
   function estadoDe(q, medio) {
-    const hace = q.edad == null ? '' : M.ageText(q.edad);
-    if (q.st.state === 'waiting') return { e: 'sin', mal: true, energia: 0.1, corto: 'Sin señal', frase: 'Todavía no envía su primera medición' };
-    if (q.st.state === 'stale') return { e: 'sin', mal: true, energia: 0.1, corto: 'Sin señal', frase: 'No responde hace ' + hace };
-    if (q.d.calibrando) return { e: 'ok', mal: false, energia: 1, corto: 'Calibrando', frase: 'Se está calibrando: lo que mide ahora no se guarda' };
-    if (q.falla.length) {
-      const que = q.falla.length > 1 ? 'el pH ni la temperatura' : q.falla[0] === 'ph' ? 'el pH' : 'la temperatura';
-      return { e: 'tarde', mal: true, energia: 0.45, corto: 'No pudo medir ' + que, frase: 'Conviene revisar la sonda' };
-    }
-    if (q.dudas.length) return { e: 'tarde', mal: true, energia: 0.45, corto: 'Medición dudosa', frase: 'Marca ' + q.dudas.map(c => c === 'ph' ? 'pH ' + num(q.ph) : num(q.temp) + ' °C').join(' y ') + '. Conviene revisar la sonda' };
+    const mal = { mal: true, energia: 0.45, e: 'tarde' }, sin = { mal: true, energia: 0.1, e: 'sin', causa: 'senal' }, sonda = 'Conviene revisar la sonda';
+    if (q.st.state === 'waiting') return { ...sin, corto: 'Sin señal', titulo: 'todavía no envía datos', frase: 'Revisa que esté enchufado y cerca del Wi‑Fi' };
+    if (q.st.state === 'stale') return { ...sin, corto: 'Sin señal', titulo: 'no tiene señal', frase: 'Revisa que esté enchufado y cerca del Wi‑Fi' };
+    if (q.d.calibrando) return { e: 'ok', mal: false, energia: 1, corto: 'Calibrando', titulo: 'se está calibrando', frase: 'Lo que mide ahora no se guarda' };
+    if (q.falla.length) { const que = q.falla.map(k => NOMBRE[k]).join(' ni '); return { ...mal, causa: 'falla', medida: CORTAS[q.falla[0]], corto: 'No mide ' + que, titulo: 'no mide ' + que, frase: sonda }; }
+    if (q.dudas.length) { const c = q.dudas[0]; return { ...mal, causa: 'duda', medida: c, corto: q.dudas.length > 1 ? 'Mediciones dudosas' : c === 'ph' ? 'pH dudoso' : 'Temperatura dudosa', titulo: q.dudas.length > 1 ? 'da mediciones dudosas' : c === 'ph' ? 'da un pH dudoso' : 'da una temperatura dudosa', frase: 'Marca ' + q.dudas.map(x => cifra(x, q[x]) + (UNIDAD[x] || ' de pH')).join(' y ') + '. ' + sonda }; }
     const fuera = comparable(q.contexto) ? fueraDe(q, q.rangos) : {};
-    if (fuera.ph || fuera.temp) return { e: 'lejos', mal: true, energia: 1, fuera, ...fraseRango(q, fuera) };
-    if (q.otraMala) return { e: 'tarde', mal: true, energia: 0.45, corto: 'Medición dudosa', frase: 'El pH y la temperatura llegan bien, pero otra medida no es confiable' };
-    if (q.st.state === 'late') return { e: 'tarde', mal: true, energia: 0.45, corto: 'Tarda en responder', frase: 'Su última señal fue hace ' + hace };
-    if (medio != null && Math.abs(q.ph - medio) > LEJOS_PH) return { e: 'lejos', mal: true, energia: 1, fuera: { ph: q.ph > medio ? 'alto' : 'bajo' }, corto: 'pH más ' + (q.ph > medio ? 'alto' : 'bajo') + ' que el resto', frase: 'Está en ' + num(q.ph) + ' y los demás rondan ' + num(medio) };
-    if (comparable(q.contexto) && (q.rangos.ph || q.rangos.temp)) return { e: 'ok', mal: false, energia: 1, corto: 'En su rango', frase: 'Está dentro del rango de su cultivo' };
-    return { e: 'ok', mal: false, energia: 1, corto: comparable(q.contexto) ? 'Bien' : M.context(q.contexto), frase: M.context(q.contexto) };
+    if (fuera.ph || fuera.temp) return { e: 'lejos', mal: true, energia: 1, causa: 'rango', fuera, ...decirFuera(q, fuera) };
+    if (q.otraMala) return { ...mal, causa: 'otra', corto: 'Otra medida dudosa', titulo: 'tiene una medida dudosa', frase: 'El pH y la temperatura llegan bien, pero otra medida no es confiable' };
+    if (q.st.state === 'late') return { ...mal, causa: 'tarda', corto: 'Tarda en responder', titulo: 'tarda en responder', frase: 'Su última lectura fue hace ' + M.ageText(q.edad) };
+    if (medio != null && Math.abs(q.ph - medio) > LEJOS_PH) { const como = 'pH más ' + (q.ph > medio ? 'alto' : 'bajo') + ' que el resto'; return { e: 'lejos', mal: true, energia: 1, causa: 'resto', medida: 'ph', fuera: { ph: q.ph > medio ? 'alto' : 'bajo' }, corto: como, titulo: 'tiene el ' + como, frase: 'Está en ' + cifra('ph', q.ph) + ' y los demás rondan ' + cifra('ph', medio) }; }
+    if (!comparable(q.contexto)) return { e: 'ok', mal: false, energia: 1, corto: M.context(q.contexto), titulo: q.contexto === 'calibracion' ? 'está en calibración' : 'está en prueba', frase: 'No cuenta para los avisos ni los promedios' };
+    if (q.rangos.ph || q.rangos.temp) return { e: 'ok', mal: false, energia: 1, corto: 'En su rango', titulo: 'está en su rango', frase: '' };
+    return { e: 'ok', mal: false, energia: 1, corto: 'Bien', titulo: 'está bien', frase: '' };
   }
 
   // El tono de una sola medida: si lo que se salió es el pH, la temperatura no se pinta de naranja.
@@ -92,6 +119,7 @@
   const PESO = { ok: 0, tarde: 1, sin: 2, lejos: 3 };
   const peor = qs => qs.reduce((a, q) => PESO[q.e] > PESO[a] ? q.e : a, 'ok');
   const conSenal = qs => qs.filter(q => q.e !== 'sin');
+  const cuantosBien = (n, de) => n === de ? (de === 1 ? 'El nodo está bien' : 'Los ' + de + ' nodos están bien') : n === 0 ? (de === 1 ? 'El nodo necesita revisión' : 'Hay que revisar los ' + de + ' nodos') : n + ' de ' + de + ' nodos ' + (n === 1 ? 'está bien' : 'están bien');
 
   // ---------- Edificios ----------
   // Un edificio es el texto que se escribe en la configuración de cada nodo. Los que no lo tienen
@@ -124,26 +152,27 @@
   }
   // Los mismos edificios, solo con los nodos de `lista`.
   const soloDe = (eds, lista) => eds.map(b => resumirEdificio({ ...b, nodos: b.nodos.filter(q => lista.includes(q)) })).filter(b => b.nodos.length);
-  const delEdificio = b => b.sinNombre ? 'sin edificio' : (/^(edificio|laboratorio|invernadero|galp[oó]n|pabell[oó]n|sector|taller|piso)\b/i.test(b.nombre) ? 'del ' : /^(sala|zona|bodega|planta|nave|torre)\b/i.test(b.nombre) ? 'de la ' : 'de ') + b.nombre;
 
   // ---------- Calibración ----------
   // De cada medida: hace cuántos días se calibró, y si ya toca repetirla.
-  const PLAZO = 30, PRINCIPALES = ['ph', 'temperatura'], diaChile = new Intl.DateTimeFormat('en-CA', { timeZone: M.TZ });
-  const diasDesde = iso => Math.max(0, Math.round((Date.parse(diaChile.format(Date.now())) - Date.parse(diaChile.format(Date.parse(iso)))) / 86400000));
+  const PLAZO = 30, PRINCIPALES = ['ph', 'temperatura'];
+  const diasDesde = iso => Math.max(0, diasAtras(Date.parse(iso)));
   const haceDias = n => n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : 'Hace ' + n + ' días';
   function calibracion(q) {
     if (!q.d.calibraciones) return null;
     const medidas = Object.entries(q.d.calibraciones).map(([m, c]) => {
       const dias = c.fecha ? diasDesde(c.fecha) : null, plazo = q.d.recordar_calibracion?.[m] ?? PLAZO, vencida = plazo > 0 && dias != null && dias >= plazo, dudosa = !c.calibrada || !c.valida;
-      return { m, dias, plazo, nunca: !c.calibrada, vencida, toca: vencida || (dudosa && PRINCIPALES.includes(m)), texto: !c.calibrada ? 'Sin calibrar' : !c.valida ? 'Sin validar' : dias == null ? 'Calibrada' : haceDias(dias) };
+      return { m, dias, plazo, fecha: c.fecha ? Date.parse(c.fecha) : null, nunca: !c.calibrada, valida: !!c.valida, vencida, toca: vencida || (dudosa && PRINCIPALES.includes(m)) };
     });
     return { medidas, de: m => medidas.find(x => x.m === m), pendientes: medidas.filter(x => x.toca) };
   }
 
-  // ---------- Las 24 horas ----------
+  // ---------- Las horas ----------
   // horas(q, dia)[k] es el resumen de la hora que empezó hace k horas (k = 0 es la que va corriendo).
-  const guardado = new Map(), VIGENCIA = [120000, 1800000, 1800000];
-  const inicioHora = dia => Math.floor(Date.now() / HORA) * HORA - dia * 24 * HORA;
+  // `dia` es 0 (las últimas 24 horas), 1 (las mismas horas de ayer) o 'c1'…'c3': un día completo, de 0 a 24 h.
+  const DIAS = 4, guardado = new Map(), vigencia = dia => dia ? 1800000 : 120000;
+  const ultimaDelDia = n => { const d = new Date(medianoche(claveDia(Date.now())) + 12 * HORA - (n - 1) * 24 * HORA); return medianoche(claveDia(d)) - HORA; };
+  const inicioHora = dia => typeof dia === 'string' ? ultimaDelDia(Number(dia.slice(1))) : Math.floor(Date.now() / HORA) * HORA - dia * 24 * HORA;
 
   function horas(q, dia = 0) {
     const g = guardado.get(q.clave + '|' + dia), base = inicioHora(dia);
@@ -152,7 +181,7 @@
       if (fila) return { ...fila, t, corre };
       // En el modo central la hora en curso aún no llega: se muestra la última lectura.
       const reciente = corre && q.d.ultima?.recibido_en && Date.parse(q.d.ultima.recibido_en) >= t && (q.ph != null || q.temp != null);
-      if (reciente) return { t, corre, sin: false, ph: q.ph, phMin: q.ph, phMax: q.ph, temp: q.temp, tempMin: q.temp, tempMax: q.temp, lecturas: null, contexto: q.contexto, dudas: q.dudas };
+      if (reciente) return { t, corre, sin: false, ph: q.ph, temp: q.temp, lecturas: null, contexto: q.contexto, dudas: q.dudas };
       return { t, corre, sin: true, ph: null, temp: null, dudas: [], fuera: {} };
     });
   }
@@ -163,47 +192,40 @@
       const t = Date.parse(r.timestamp), n = r.total_muestras || 0;
       // Si en una misma hora cambió el contexto hay dos resúmenes: vale el que reunió más lecturas.
       if (filas.has(t) && total.get(t) > n) continue;
-      const de = k => { const m = r.mediciones?.[k], s = r.resumen?.[k]; return M.esInvalida(m) ? [null, null, null] : [m.valor, s?.minimo ?? m.valor, s?.maximo ?? m.valor]; };
-      const [ph, phMin, phMax] = de('ph'), [temp, tempMin, tempMax] = de('temperatura');
-      filas.set(t, { sin: ph == null && temp == null, ph, phMin, phMax, temp, tempMin, tempMax, lecturas: n, contexto: r.contexto, dudas: [...new Set([...dudosas(r.mediciones), ...dudosas(r.puntual)])] });
+      const de = k => M.esInvalida(r.mediciones?.[k]) ? null : r.mediciones[k].valor, ph = de('ph'), temp = de('temperatura');
+      filas.set(t, { sin: ph == null && temp == null, ph, temp, lecturas: n, contexto: r.contexto, dudas: [...new Set([...dudosas(r.mediciones), ...dudosas(r.puntual)])] });
       total.set(t, n);
     }
     return filas;
   }
 
+  const pedirHistorial = (q, inicio, fin, resolucion, señal) => M.json('/api/v1/historial?' + new URLSearchParams({ gateway: q.d.gateway_id, nodo: q.d.nodo, inicio: new Date(inicio).toISOString(), fin: new Date(fin).toISOString(), resolucion, modo: 'resumen' }), señal && { signal: señal });
   async function traer(q, dia) {
-    const clave = q.clave + '|' + dia, previo = guardado.get(clave);
+    const clave = q.clave + '|' + dia, previo = guardado.get(clave), base = inicioHora(dia);
     guardado.set(clave, { ...previo, pidiendo: true });
-    const base = inicioHora(dia), fin = dia ? base + HORA : Date.now() + 1000;
-    const p = new URLSearchParams({ gateway: q.d.gateway_id, nodo: q.d.nodo, inicio: new Date(base - 23 * HORA).toISOString(), fin: new Date(fin).toISOString(), resolucion: 'hora', modo: 'resumen' });
     try {
-      const datos = await M.json('/api/v1/historial?' + p);
-      guardado.set(clave, { hasta: Date.now() + VIGENCIA[dia], base, filas: resumir(datos.registros) });
+      const datos = await pedirHistorial(q, base - 23 * HORA, dia ? base + HORA : Date.now() + 1000, 'hora');
+      guardado.set(clave, { hasta: Date.now() + vigencia(dia), base, filas: resumir(datos.registros) });
     } catch (e) {
-      guardado.set(clave, { hasta: Date.now() + 20000, base, filas: previo?.filas || new Map() });
+      // Sin respuesta no se inventa un «sin datos»: queda lo que había y se vuelve a pedir pronto.
+      guardado.set(clave, { hasta: Date.now() + 15000, base: previo?.base ?? base, filas: previo?.filas, fallo: true });
     }
   }
 
   // Trae lo que falte, de a pocos nodos a la vez, y avisa cada vez que llega un grupo.
   async function cargarHoras(lista, dia, alLlegar) {
-    const faltan = lista.filter(q => { const g = guardado.get(q.clave + '|' + dia); return q.d.ultima && !g?.pidiendo && !(g?.hasta > Date.now() && g.base === inicioHora(dia)); });
+    const faltan = [...new Set(lista)].filter(q => { const g = guardado.get(q.clave + '|' + dia); return q.d.ultima && !g?.pidiendo && !(g?.hasta > Date.now() && (g.fallo || g.base === inicioHora(dia))); });
     for (let i = 0; i < faltan.length; i += 5) { await Promise.all(faltan.slice(i, i + 5).map(q => traer(q, dia))); alLlegar(); }
   }
   const listas = (lista, dia) => lista.every(q => !q.d.ultima || guardado.get(q.clave + '|' + dia)?.filas);
+  const fallaron = (lista, dia) => lista.some(q => { const g = guardado.get(q.clave + '|' + dia); return g?.fallo && !g.filas; });
 
-  // Las horas de los nodos de `lista`, con la mediana de los demás y quién se salió en cada hora. Para juzgar
-  // a los que no tienen rango se comparan con `todos`, se estén viendo o no.
+  // Las horas de los nodos de `lista` y quién se salió en cada una. Los que no tienen rango se juzgan contra
+  // `todos` los de su mismo cultivo, se estén viendo o no.
   function tabla(lista, dia, todos = lista) {
-    const filas = new Map([...new Set([...todos, ...lista])].map(q => [q.clave, horas(q, dia)])), nodos = new Map([...todos, ...lista].map(q => [q.clave, q]));
-    const claros = { ph: new Set(), temp: new Set() };
-    for (const [clave, f] of filas) for (const c of ['ph', 'temp']) if (f.some(x => x[c] != null && !x.dudas.includes(c))) claros[c].add(clave);
-    const claro = (q, c) => claros[c].has(q.clave);
-    // `cual` elige el promedio de la hora (nada), su mínimo ('Min') o su máximo ('Max').
-    const valores = (qs, k, c, cual = '') => { const hay = qs.some(q => claro(q, c)); return ok(qs.map(q => filas.get(q.clave)[k]).filter(x => !hay || !x.dudas.includes(c)).map(x => x[c + cual])); };
-    const margen = (qs, k, c) => { const mins = valores(qs, k, c, 'Min'); return mins.length ? [Math.min(...mins), Math.max(...valores(qs, k, c, 'Max'))] : null; };
-    const extremos = (qs, c) => { const m = Array.from({ length: 24 }, (_, k) => margen(qs, k, c)).filter(Boolean); return m.length ? [Math.min(...m.map(x => x[0])), Math.max(...m.map(x => x[1]))] : null; };
+    const nodos = new Map([...todos, ...lista].map(q => [q.clave, q])), filas = new Map([...nodos].map(([clave, q]) => [clave, horas(q, dia)]));
     for (let k = 0; k < 24; k++) {
-      const juntas = [...filas].map(([clave, f]) => [nodos.get(clave), f[k]]).filter(([, x]) => !x.sin && comparable(x.contexto)), claras = juntas.filter(([, x]) => x.ph != null && !x.dudas.includes('ph')), medios = mediosDe(claras.map(([q, x]) => [q.grupo, x.ph]));
+      const juntas = [...filas].map(([clave, f]) => [nodos.get(clave), f[k]]).filter(([, x]) => !x.sin && comparable(x.contexto)), medios = mediosDe(juntas.filter(([, x]) => x.ph != null && !x.dudas.includes('ph')).map(([q, x]) => [q.grupo, x.ph]));
       for (const [q, x] of juntas) {
         const medio = medios.get(q.grupo);
         x.fuera = fueraDe(x, q.rangos);
@@ -212,91 +234,61 @@
       }
       for (const f of filas.values()) f[k].fuera ??= {};
     }
-    // El día de un nodo para su curva chica: promedio, mínimo y máximo de cada hora, y los extremos de las 24 horas.
-    // Cada curva usa su propia escala, la de esos extremos; `MINIMO_VISIBLE` evita que una variación mínima parezca grande.
-    const MINIMO_VISIBLE = { ph: 0.3, temp: 1 };
-    const delDia = (q, c) => {
-      const f = listas([q], dia) ? reves(filas.get(q.clave)) : [], mins = f.map(x => x[c + 'Min'] ?? null), maxs = f.map(x => x[c + 'Max'] ?? null), hay = ok(mins).length > 0;
-      return { c, media: f.map(x => x[c]), mins, maxs, min: hay ? Math.min(...ok(mins)) : null, max: hay ? Math.max(...ok(maxs)) : null, limites: limites([...mins, ...maxs], MINIMO_VISIBLE[c]) };
-    };
-    return { de: q => filas.get(q.clave), delDia, valores, margen, extremos, promedio: (qs, k, c) => prom(valores(qs, k, c)), demas: (q, k, c) => mediana(valores([...nodos.values()].filter(o => o !== q && o.grupo === q.grupo), k, c)) };
+    // `serie`: las 24 horas de una medida, de la más antigua a la actual; null donde no hubo datos.
+    // La última de hoy es la lectura de ahora: así el cerro termina en el mismo número que se lee al lado.
+    const serie = (q, c) => { const v = reves(filas.get(q.clave)).map(x => x[c]); if (dia === 0 && q.e !== 'sin' && q[c] != null) v[23] = q[c]; return v; };
+    return { dia, de: q => filas.get(q.clave), serie };
   }
-
-  // ---------- Curvas (de la hora más antigua a la actual, en un lienzo de 240 × 100) ----------
   const reves = f => [...f].reverse();
-  const limites = (valores, minimo) => {
-    const v = ok(valores);
-    if (!v.length) return [0, 1];
-    const lo = Math.min(...v), hi = Math.max(...v), falta = Math.max(0, minimo - (hi - lo)) / 2;
-    return [lo - falta, hi + falta];
-  };
-  const alto = (v, lo, hi) => (100 - (v - lo) / (hi - lo) * 100).toFixed(1);
-  // Las horas sin datos cortan la línea; una hora suelta queda como un punto.
-  function trazo(valores, lo, hi) {
-    let d = '', sigue = false;
-    valores.forEach((v, i) => {
-      if (v == null) { sigue = false; return; }
-      d += (sigue ? 'L' : 'M') + (i * 10 + 5) + ' ' + alto(v, lo, hi);
-      if (!sigue && valores[i + 1] == null) d += 'h.01';
-      sigue = true;
-    });
-    return d || 'M0 0';
-  }
-  function franja(mins, maxs, lo, hi) {
-    const partes = [];
-    let grupo = [];
-    const cerrar = () => {
-      if (grupo.length) partes.push('M' + grupo.map(i => (i * 10 + 5) + ' ' + alto(maxs[i], lo, hi)).join('L') + 'L' + reves(grupo).map(i => (i * 10 + 5) + ' ' + alto(mins[i], lo, hi)).join('L') + 'Z');
-      grupo = [];
-    };
-    mins.forEach((v, i) => v == null ? cerrar() : grupo.push(i));
-    cerrar();
-    return partes.join('') || 'M0 0';
-  }
 
-  // Dónde cae el rango sano dentro del gráfico, si lo hay.
-  const banda = (rango, lo, hi) => rango && { y: alto(rango[1], lo, hi), alto: ((rango[1] - rango[0]) / (hi - lo) * 100).toFixed(1) };
-
-  // Curvas de un grupo en 24 horas: su promedio, la franja donde se mueven (del mínimo al máximo medido en cada hora) y, aparte, los nodos que se salieron.
-  function curvasDia(tab, lista, grupo, c, minimo, conRango = true) {
-    const aparte = grupo.filter(q => tab.de(q).some(x => x.fuera[c])), sano = conRango ? rangoComun(grupo, c) : null, comunes = grupo.filter(q => !aparte.includes(q)), base = comunes.length ? comunes : grupo, cuales = Array.from({ length: 24 }, (_, j) => 23 - j);
-    const margenes = cuales.map(k => tab.margen(base, k, c)), mins = margenes.map(m => m && m[0]), maxs = margenes.map(m => m && m[1]), media = cuales.map(k => tab.promedio(grupo, k, c)), fuera = lista.filter(q => !grupo.includes(q)), otros = fuera.length ? cuales.map(k => tab.promedio(fuera, k, c)) : [];
-    const sueltos = comunes.length ? aparte.map(q => reves(tab.de(q)).map(x => x[c])) : [], [lo, hi] = limites([...mins, ...maxs, ...media, ...otros, ...sueltos.flat(), ...(sano || [])], minimo);
-    return {
-      lo, hi, media, sano, banda: banda(sano, lo, hi), aparte: sueltos.length ? aparte : [], vacio: !ok(media).length, franja: franja(mins, maxs, lo, hi), linea: trazo(media, lo, hi), resto: trazo(otros, lo, hi),
-      suelto: sueltos.map(s => trazo(s, lo, hi)).join('') || 'M0 0', altoSuelto: sueltos.length ? alto(sueltos[0][20] ?? hi, lo, hi) + '%' : '0',
-      dudosos: grupo.some(q => tab.de(q).some(x => x[c] != null && !x.dudas.includes(c))) ? grupo.filter(q => tab.de(q).some(x => x.dudas.includes(c))) : [],
-      rango: k => tab.margen(grupo, k, c),
-    };
+  // ---------- Desde cuándo ----------
+  // Las horas dicen más o menos cuándo empezó; con el detalle por minuto de esas dos horas se sabe el minuto.
+  // Un respiro de menos de 10 minutos no corta la racha.
+  const RESPIRO = 10, inicios = new Map();
+  function desde(q, tab, alLlegar) {
+    if (q.causa === 'senal') { const u = q.d.ultima?.recibido_en || q.d.ultima?.timestamp; return u ? { t: Date.parse(u) } : null; }
+    if (!['rango', 'resto', 'falla', 'duda'].includes(q.causa) || tab.dia || !listas([q], 0)) return null;
+    const c = q.medida, f = tab.de(q), k0 = LARGAS[c];
+    const mala = x => q.causa === 'falla' ? x.lecturas != null && x[c] == null : q.causa === 'duda' ? x.dudas.includes(c) : x.fuera[c] === q.fuera[c];
+    let k = 0;
+    while (k < 24 && mala(f[k])) k++;
+    if (k >= 24) return { t: f[23].t, mas: true };
+    const cerca = f[Math.max(0, k - 1)].t;
+    if (q.causa === 'resto') return { t: cerca };
+    const clave = [q.clave, c, q.causa, cerca].join('|'), previo = inicios.get(clave);
+    if (!previo || previo.hasta < Date.now()) {
+      inicios.set(clave, { ...previo, hasta: Date.now() + 600000 });
+      const malo = r => { const m = r.mediciones?.[k0], r1 = q.rangos[c]; return q.causa === 'falla' ? M.esInvalida(m) : q.causa === 'duda' ? m?.calidad === 'sospechosa' : m?.valor != null && r1 && (q.fuera[c] === 'alto' ? m.valor > r1[1] : m.valor < r1[0]); };
+      pedirHistorial(q, f[k].t, Math.min(Date.now() + 1000, cerca + HORA), 'minuto').then(({ registros }) => {
+        let t = null, bien = 0;
+        for (const r of reves(registros)) { if (malo(r)) { t = Date.parse(r.timestamp); bien = 0; } else if (++bien >= RESPIRO && t != null) break; }
+        inicios.set(clave, { hasta: Date.now() + 600000, t: t ?? cerca });
+      }).catch(() => inicios.set(clave, { hasta: Date.now() + 600000, t: cerca })).finally(alLlegar);
+    }
+    return previo?.t ? { t: previo.t } : null;
   }
+  // «desde las 12:35» y «hace 7 h». Con más de un día no se sabe la hora exacta.
+  const decirDesde = x => !x ? '' : x.mas ? 'hace más de un día' : desdeTexto(x.t);
+  const decirHace = x => !x ? '' : x.mas ? 'hace más de un día' : haceTexto(x.t);
 
-  // Con cultivos distintos un promedio de todos no dice nada: una línea por edificio, con su letra, y aparte los
-  // nodos que se salieron de su rango. Las etiquetas se separan para que no se tapen.
-  const SEPARACION = 13;
-  function curvasEdificios(tab, eds, lista, c, minimo) {
-    const cuales = Array.from({ length: 24 }, (_, j) => 23 - j), aparte = lista.filter(q => tab.de(q).some(x => x.fuera[c]));
-    const series = [...eds.map(b => ({ texto: b.letra, v: cuales.map(k => tab.promedio(b.nodos.filter(q => !aparte.includes(q)), k, c)) })), ...aparte.map(q => ({ texto: q.conNumero ? q.id : q.nombre, suelta: true, v: reves(tab.de(q)).map(x => x[c]) }))].filter(s => ok(s.v).length);
-    const [lo, hi] = limites(series.flatMap(s => s.v), minimo), linea = suelta => series.filter(s => !s.suelta === !suelta).map(s => trazo(s.v, lo, hi)).filter(d => d !== 'M0 0').join('') || 'M0 0';
-    const etiquetas = series.map(s => ({ texto: s.texto, suelta: !!s.suelta, y: +alto(ok(reves(s.v))[0], lo, hi) })).sort((a, b) => a.y - b.y);
-    etiquetas.forEach((x, i) => { if (i) x.y = Math.max(x.y, etiquetas[i - 1].y + SEPARACION); });
-    for (let i = etiquetas.length - 1, tope = 100; i >= 0; i--, tope -= SEPARACION) etiquetas[i].y = Math.min(etiquetas[i].y, tope);
-    return { lo, hi, aparte, vacio: !series.length, franja: 'M0 0', resto: 'M0 0', linea: linea(false), suelto: linea(true), etiquetas };
-  }
-  const variosCultivos = eds => eds.length > 1 && new Set(eds.map(b => b.cultivo ? plano(b.cultivo) : JSON.stringify([rangoComun(b.nodos, 'ph'), rangoComun(b.nodos, 'temp')]))).size > 1;
-
-  // Compara dos nodos en una frase.
-  function compararDos([a, b]) {
-    if (a.grupo !== b.grupo && a.cultivo && b.cultivo) return a.nombre + ' y ' + b.nombre + ' son de cultivos distintos: compara cada uno con su rango';
-    if (a.ph == null || b.ph == null || a.temp == null || b.temp == null || a.dudas.length || b.dudas.length) return a.nombre + ' y ' + b.nombre;
-    if (b.ph > a.ph) [a, b] = [b, a];
-    const dp = a.ph - b.ph, dt = a.temp - b.temp;
-    const ph = dp < 0.05 ? 'tiene el mismo pH' : 'tiene el pH ' + (dp < 0.3 ? 'un poco ' : '') + 'más alto';
-    const temp = Math.abs(dt) < 0.15 ? 'la misma temperatura' : 'está ' + (Math.abs(dt) < 1 ? 'un poco ' : '') + 'más ' + (dt > 0 ? 'cálido' : 'frío');
-    return a.nombre + ' ' + ph + ' y ' + temp + ' que ' + b.nombre;
+  // ---------- Comparar ----------
+  // Una frase con la diferencia que importa. Solo cuentan los que están midiendo ahora.
+  function comparar(qs) {
+    if (!qs.length) return 'Toca los nodos de abajo para compararlos';
+    if (qs.length === 1) return qs[0].nombre + '. Elige otro para compararlo';
+    const con = qs.filter(q => q.e !== 'sin' && q.ph != null && !q.dudas.includes('ph')).sort((a, b) => b.ph - a.ph);
+    if (con.length < 2) { const sin = qs.filter(q => !con.includes(q)); return sin.length === 1 ? sin[0].nombre + ' ' + sin[0].titulo : 'Falta el pH para poder comparar'; }
+    const alto = con[0], bajo = con[con.length - 1], dp = alto.ph - bajo.ph;
+    if (new Set(con.map(q => q.grupo)).size > 1) return (con.length === 2 ? alto.nombre + ' y ' + bajo.nombre + ' son' : 'Son') + ' de cultivos distintos: compara cada uno con su rango';
+    if (dp >= 0.1) return alto.nombre + ' tiene ' + num(dp, 2) + ' más de pH que ' + bajo.nombre;
+    const temps = con.filter(q => q.temp != null && !q.dudas.includes('temp')).sort((a, b) => b.temp - a.temp), dt = temps.length > 1 ? temps[0].temp - temps[temps.length - 1].temp : 0;
+    if (dt >= 1) return 'Tienen el mismo pH, pero ' + temps[0].nombre + ' está ' + num(dt) + ' °C más cálido';
+    return con.length === 2 ? 'Los dos van parejos' : 'Los ' + con.length + ' van parejos';
   }
 
   window.Datos = {
-    DIBUJOS, PRINCIPALES, UNIDAD, estadoMedida, contar, juntar, plano, alLado, rangoComun, banda, soloDe, variosCultivos, curvasEdificios, calibracion, diasDesde, haceDias, inicioHora,
-    HORA, num, dos, enMinuscula, ok, prom, media, reloj, enPunto, esDeDia, leer, peor, conSenal, edificios, delEdificio, cargarHoras, listas, tabla, reves, limites, trazo, franja, curvasDia, compararDos,
+    HORA, MINUTO, DIAS, DIBUJOS, PRINCIPALES, UNIDAD, CORTAS, LARGAS, diaYMes, diaCorto, semana, num, cifra, dos, enMinuscula, enMayuscula, ok, contar, juntar, plano, prom, media, enCultivo, comparable,
+    reloj, enPunto, esDeDia, claveDia, diasAtras, medianoche, desdeTexto, haceTexto, leer, estadoMedida, peor, conSenal, cuantosBien, rangoComun, decirRango, alLado, conArticulo, edificios, soloDe,
+    calibracion, haceDias, inicioHora, pedirHistorial, cargarHoras, listas, fallaron, tabla, reves, desde, decirDesde, decirHace, comparar,
   };
 })();

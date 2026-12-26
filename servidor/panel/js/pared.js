@@ -1,10 +1,11 @@
 'use strict';
-// Modo pared: recorre solo la vista general, cada edificio y las últimas 24 horas.
+// Modo pared: recorre solo la vista general, cada edificio y las últimas 24 horas. Se lee desde lejos:
+// un número por nodo, nunca promedios que escondan al que está mal.
 // Al mover el mouse vuelve suavemente a la general y espera; se puede elegir una escena abajo o con
 // las flechas. Tras un minuto sin tocar nada retoma el recorrido. Esc o el botón vuelven al panel.
 // Recorre lo que este equipo eligió en «Viendo». Con ?nodos=ID,ID muestra solo esos nodos.
 const M = window.Monitor, D = window.Datos, A = window.Dibujos, V = window.Viendo;
-const { h } = M, { num, enPunto } = D;
+const { h } = M;
 const $ = id => document.getElementById(id);
 const ESCENA = 14000, ESPERA = 60000, FUNDIDO = 420, POCOS = 4;
 const fijos = (new URLSearchParams(location.search).get('nodos') || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -12,56 +13,74 @@ const fijos = (new URLSearchParams(location.search).get('nodos') || '').split(',
 let nodos = [], recibidos = null, llegada = 0, sinPanel = null, actual = 'general', desde = Date.now(), quietoHasta = 0, cambiando = null, punto = null;
 
 const vivo = (q, c) => q.e === 'sin' ? null : q[c];
-const linea = (d, clase) => h('svg:path.' + clase, { d, 'vector-effect': 'non-scaling-stroke' });
 const especie = q => A.ESPECIES[q.dibujo];
 const arteDe = (q, clase, filas) => A.arte(clase, t => especie(q)(t + q.d.num * 3, filas * 2, filas, q.energia, true));
+const desdeCuando = (q, tab) => { const x = D.desde(q, tab, pintar); return x ? ' ' + D.decirDesde(x) : ''; };
 
 function leer() {
   const suyos = fijos.length ? nodos.filter(d => fijos.some(f => f === d._id || f === d.nodo || f === d.alias)) : nodos;
   const todos = D.leer(suyos, (performance.now() - llegada) / 1000), edsTodos = D.edificios(todos), lista = fijos.length ? todos : V.visibles(todos), eds = D.soloDe(edsTodos, lista);
-  // Un solo grupo sin nombre es lo mismo que la general: no necesita escena propia.
-  const escenas = [{ clave: 'general', nombre: 'General' }, ...(eds.length > 1 || eds[0] && !eds[0].sinNombre ? eds.map((b, i) => ({ clave: 'edificio-' + b.clave, nombre: i ? b.letra : b.nombre, largo: b.nombre, edificio: b })) : []), { clave: 'horas', nombre: '24 horas' }];
-  return { lista, eds, escenas, tab: D.tabla(lista, 0) };
+  // Con un solo edificio, la general ya lo muestra entero: no necesita escena propia.
+  const escenas = [{ clave: 'general', nombre: 'General' }, ...(eds.length > 1 ? eds.map((b, i) => ({ clave: 'edificio-' + b.clave, nombre: i ? b.letra : b.nombre, largo: b.nombre, edificio: b })) : []), { clave: 'horas', nombre: '24 horas' }];
+  return { lista, eds, escenas, tab: D.tabla(lista, 0, todos) };
 }
 
-const nodoPared = (q, clase, filas) => h('div.p-nodo', { 'data-estado': q.e }, arteDe(q, clase, filas), h('span.p-datos', null, h('span', null, h('small', null, q.conNumero ? q.id : q.nombre), h('b', null, num(vivo(q, 'ph')))), h('small', null, q.e === 'sin' ? 'Sin señal' : num(q.temp) + ' °C')));
+// Quiénes necesitan que alguien vaya a verlos: hasta tres con su motivo, y cuántos más.
+function porRevisar(lista, tab) {
+  const malos = lista.filter(q => q.mal), dichos = malos.slice(0, malos.length > 3 ? 2 : 3);
+  return malos.length ? h('ul.p-revisar', null, dichos.map(q => h('li', { 'data-estado': q.e }, h('i', { 'aria-hidden': 'true' }), h('b', null, q.nombre), ' ' + D.enMinuscula(q.corto) + (malos.length < 3 ? desdeCuando(q, tab) : ''))), malos.length > dichos.length && h('li', null, 'Y ' + (malos.length - dichos.length) + ' más')) : null;
+}
 
-function general({ lista, eds }) {
-  const bien = lista.filter(q => !q.mal).length, renglones = eds.reduce((n, b) => n + Math.ceil(b.nodos.length / 5), 0);
+// El cerro de una medida: verde, y naranjo solo el tramo que se salió de su rango. `rem` lo hace crecer con la pantalla.
+function cerros(lista, c, tab, cielo, juntas) {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), fin = cielo === 'lima' ? 'L' : 'O', series = lista.map(q => tab.serie(q, c)), cajas = juntas ? window.Cerro.escalas(series, window.Cerro.MINIMO[c]) : series.map(v => window.Cerro.escala(v, window.Cerro.MINIMO[c]));
+  return (q, letra) => {
+    const i = lista.indexOf(q), r = q.rangos[c], e = D.estadoMedida(q, c);
+    return window.Cerro.lona({ v: series[i], ...cajas[i], tinte: (e === 'lejos' && r ? 'ok' : e) + fin, mal: e === 'tarde' ? 'tarde' + fin : fin === 'L' ? 'lejosL' : 'lejosN', sano: r, callado: true, fs: letra * rem, grosor: 0.32 * rem }, { etiqueta: q.nombre + ', ' + (c === 'ph' ? 'pH' : 'temperatura') + ' de las últimas 24 horas' });
+  };
+}
+
+// Pocos nodos: uno por fila, con su número de ahora y su día al lado.
+function filas(lista, tab, cielo) {
+  const n = lista.length, letra = n > 2 ? 0.95 : 1.2, dia = [['ph', 'pH'], ['temp', '°C']].map(([c, u]) => ({ c, u, de: cerros(lista, c, tab, cielo, true) })), eje = D.enPunto(tab.de(lista[0])[23].t);
+  return h('div.p-filas', { 'data-cuantos': n },
+    lista.map(q => h('div.p-fila24', { 'data-clave': q.clave }, h('div.p-quien', { 'data-estado': q.e }, h('b', null, q.nombre), h('span', null, q.corto)),
+      dia.map(({ c, u, de }) => h('div.p-medida', null, h('span.p-valor', { 'data-estado': D.estadoMedida(q, c) }, D.cifra(c, vivo(q, c)), h('small', null, u)), de(q, letra))))),
+    h('div.p-fila24.p-eje', { 'data-clave': 'eje' }, h('div'), dia.map(() => h('div.p-medida', null, h('span.p-valor'), h('span.p-horas', null, h('span', null, eje), h('span', null, 'Ahora'))))));
+}
+
+// Muchos nodos: el número de cada uno y, si se pide, su cerro de pH debajo.
+const celda = (q, de) => h('div.p-celda', { 'data-estado': q.e, 'data-clave': q.clave }, h('small.p-nombre', null, q.conNumero ? q.id : q.nombre), h('b', { 'data-estado': D.estadoMedida(q, 'ph') }, D.cifra('ph', vivo(q, 'ph'))),
+  (!de || q.ph == null || q.e === 'sin') && h('small' + (q.d.calibrando ? '.justo' : ''), null, q.mal || q.d.calibrando ? q.breve : D.cifra('temp', q.temp) + ' °C'), de && de(q, 0.85));
+const renglones = eds => eds.reduce((n, b) => n + Math.ceil(b.nodos.length / 5), 0);
+const escalar = (n, holgado) => ({ '--escala': Math.max(0.55, Math.min(1.12, holgado / n)).toFixed(3) });
+
+function general({ lista, eds, tab }) {
+  const bien = lista.filter(q => !q.mal).length, solo = lista.length === 1 && lista[0];
   return {
-    arte: t => A.esfera(t, 136, 68, 1, true), tamano: 'borde',
-    titulo: bien === lista.length ? (lista.length === 1 ? 'El nodo está bien' : 'Los ' + lista.length + ' nodos están bien') : bien + ' de ' + lista.length + (lista.length === 1 ? ' nodo' : ' nodos') + (bien === 1 ? ' está bien' : ' están bien'),
+    arte: t => solo ? especie(solo)(t + 15, 128, 64, 1, true) : A.gota(t, 136, 68, 1, true), estado: solo && solo.e, largo: lista.length > POCOS, titulo: D.cuantosBien(bien, lista.length), sub: porRevisar(lista.length > POCOS ? lista : [], tab),
     cuerpo: lista.length <= POCOS
-      ? h('div.p-pocos', { 'data-cuantos': lista.length }, lista.map(q => h('div.p-fila', { 'data-estado': q.e }, arteDe(q, 'p-arte-fila', 11), h('div.p-fila-datos', null, h('div', null, h('b', null, q.nombre), h('span', null, q.corto)), h('div.p-fila-numeros', null, h('span', null, num(vivo(q, 'ph')), h('small', null, 'pH')), h('span', null, num(vivo(q, 'temp')), h('small', null, '°C')))))))
-      : h('div.p-bloques', { estilo: { '--escala': Math.min(1.15, 4 / renglones).toFixed(3) } }, eds.map(b => { const v = D.conSenal(b.nodos); return h('div.p-bloque', null, h('div.p-edificio', null, h('b', null, b.nombre), h('span', null, 'pH ' + num(D.media(v, 'ph'))), h('span', null, num(D.media(v, 'temp')) + ' °C')), h('div.p-nodos', null, b.nodos.map(q => nodoPared(q, 'p-arte-mini', 10)))); })),
+      ? h('div.p-pocos', { 'data-cuantos': lista.length }, lista.map(q => h('div.p-fila', { 'data-estado': q.e, 'data-clave': q.clave }, !solo && arteDe(q, 'p-arte-fila', 11), h('div.p-fila-datos', null, h('div', null, h('b', null, q.nombre), h('span', null, q.corto + (q.mal ? desdeCuando(q, tab) : ''))),
+        h('div.p-fila-numeros', null, [['ph', 'pH'], ['temp', '°C']].map(([c, u]) => h('span', { 'data-estado': D.estadoMedida(q, c) }, D.cifra(c, vivo(q, c)), h('small', null, u))))))))
+      : h('div.p-bloques', { estilo: escalar(renglones(eds), 4.4) }, eds.map(b => h('div.p-bloque', { 'data-clave': b.clave, 'data-nombres': b.nodos.some(q => !q.conNumero) }, A.arte('p-arte-bloque', t => A.ESPECIES[b.dibujo](t + 3, 20, 10, 1, true)),
+        h('div.p-edificio', { 'data-estado': b.peor }, h('b', null, b.nombre), h('span', null, b.cultivo), h('span.p-cuenta', null, b.mal ? b.mal + ' por revisar' : 'Todo bien')), h('div.p-celdas', null, b.nodos.map(q => celda(q)))))),
   };
 }
 
 function edificio(b, { tab }) {
-  const v = D.conSenal(b.nodos), malos = b.nodos.filter(q => q.mal), n = b.nodos.length;
-  const relieves = [['pH en 24 horas', 'ph', ''], ['Temperatura', 'temp', ' °C']].map(([nombre, c, u]) => ({ nombre, u, m: tab.extremos(b.nodos, c), s: Array.from({ length: 24 }, (_, a) => tab.promedio(b.nodos, 23 - a, c)) }));
+  const n = b.nodos.length, malos = porRevisar(b.nodos, tab);
   return {
-    arte: t => A.ESPECIES[b.dibujo](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre,
-    sub: malos.length ? malos.slice(0, 2).map(q => q.nombre + ': ' + D.enMinuscula(q.corto)).join('. ') : n === 1 ? 'Su nodo está bien' : 'Los ' + n + ' nodos están bien',
-    cuerpo: h('div.p-escena-edificio', null,
-      h('div.p-numeros', null, h('span', null, num(D.media(v, 'ph')), h('small', null, 'pH')), h('span', null, num(D.media(v, 'temp')), h('small', null, '°C'))),
-      h('div.p-nodos.p-nodos-grandes', { estilo: { '--por-fila': Math.min(5, n) } }, b.nodos.slice(0, 10).map(q => nodoPared(q, n > 5 ? 'p-arte-mini' : n > 3 ? 'p-arte-medio' : 'p-arte-amplio', n > 5 ? 10 : n > 3 ? 11 : 18))),
-      h('div.p-relieves', null, relieves.map(r => { const s = D.ok(r.s); return h('div', null, h('span', null, h('b', null, r.nombre), h('small', null, r.m ? 'de ' + num(r.m[0]) + ' a ' + num(r.m[1]) + r.u : 'Sin datos')), s.length ? A.arte('p-arte-relieve', t => A.relieve(r.s, t, 60, 9)) : null); }))),
+    arte: t => A.ESPECIES[b.dibujo](t + 15, 128, 64, 1, true), estado: b.peor, titulo: b.nombre, sub: malos || h('p', null, [b.cultivo, D.cuantosBien(n, n)].filter(Boolean).join('. ')),
+    cuerpo: n <= 5 ? filas(b.nodos, tab, 'bosque') : h('div.p-bloques.con-cerros', { estilo: escalar(Math.ceil(n / 5), 3) }, h('div.p-celdas', null, (de => b.nodos.map(q => celda(q, de)))(cerros(b.nodos, 'ph', tab, 'bosque')))),
   };
 }
 
-function horas({ lista, tab }) {
-  const deDia = D.esDeDia(Date.now()), vivos = D.conSenal(lista), eje = tab.de(lista[0]);
-  const curvas = [['pH', 'ph', 'ahora', 0.6], ['Temperatura', 'temp', '°C ahora', 2]].map(([nombre, c, u, m]) => ({ nombre, u, v: D.media(vivos, c), ...D.curvasDia(tab, lista, lista, c, m, false) })), aparte = [...new Set(curvas.flatMap(g => g.aparte))], porRango = aparte.every(q => q.rangos.ph || q.rangos.temp), sinContar = [...new Set(curvas.flatMap(g => g.dudosos))];
+function horas({ lista, eds, tab }) {
+  const cielo = D.esDeDia(Date.now()) ? 'lima' : 'oceano', pocos = lista.length <= POCOS, de = pocos ? null : cerros(lista, 'ph', tab, cielo), listo = D.listas(lista, 0);
   return {
-    cielo: deDia ? 'lima' : 'oceano', arte: t => (deDia ? A.sol : A.luna)(t, 128, 64, 1, !deDia), tamano: 'sol', titulo: 'Las últimas 24 horas',
-    cuerpo: h('div.p-horas', null, curvas.map(g => h('div.p-curva', null,
-      h('div.p-curva-cabeza', null, h('h2', null, g.nombre), h('span', null, num(g.v), h('small', null, g.u))),
-      h('div.p-curva-cuerpo', null, h('div.p-escala', null, h('span', null, g.vacio ? '' : num(g.hi)), h('span', null, g.vacio ? '' : num(g.lo))),
-        h('div.p-lienzo', null, g.vacio ? h('p', null, 'Sin datos todavía') : h('svg:svg.curva', { viewBox: '0 0 240 100', preserveAspectRatio: 'none', role: 'img', 'aria-label': g.nombre + ' de todos los nodos en las últimas 24 horas' }, h('svg:path.franja', { d: g.franja }), linea(g.linea, 'linea'), linea(g.suelto, 'suelto')),
-          g.aparte.length > 0 && h('span.nombre-suelto', { estilo: { top: g.altoSuelto } }, g.aparte[0].nombre))))),
-      h('div.p-pie-horas', null, h('div.eje', null, [23, 18, 12, 6, 0].map(k => h('span', { estilo: k ? { left: (23 - k) / 24 * 100 + '%' } : { right: '0' } }, k ? enPunto(eje[k].t) : 'Ahora'))),
-        h('div.leyenda', null, [['linea', lista.length > 1 ? 'Promedio' : lista[0].nombre], ['franja', 'Del mínimo al máximo' + (lista.length > 1 && (aparte.length || sinContar.length) ? ' de los demás' : '')], aparte.length > 0 && ['suelto', aparte.map(q => q.nombre).join(' y ') + (porRango ? ', fuera de su rango' : ', lejos del resto')], sinContar.length > 0 && ['nota', 'Sin contar ' + (sinContar.length > 2 ? sinContar.length + ' nodos' : sinContar.map(q => q.nombre).join(' y ')) + ', con mediciones dudosas']].filter(Boolean).map(([c, t]) => h('span.' + c, null, c !== 'nota' && h('i'), t))))),
+    cielo, arte: t => (cielo === 'lima' ? A.sol : A.luna)(t, 128, 64, 1, cielo !== 'lima'), tamano: 'sol', titulo: 'Las últimas 24 horas',
+    sub: h('p', null, !listo ? 'Buscando los datos…' : pocos ? 'El pH y la temperatura de cada nodo' : 'El pH de cada nodo, de las ' + D.enPunto(tab.de(lista[0])[23].t) + ' a ahora'),
+    cuerpo: pocos ? filas(lista, tab, cielo) : h('div.p-bloques.con-cerros', { estilo: escalar(renglones(eds), 4) }, eds.map(b => h('div.p-lugar', { 'data-clave': b.clave, estilo: { '--renglones': Math.ceil(b.nodos.length / 5) } }, eds.length > 1 && h('b', null, b.nombre), h('div.p-celdas', null, b.nodos.map(q => celda(q, de)))))),
   };
 }
 
@@ -82,11 +101,12 @@ function montar(e, escenas) {
   const pared = $('pared');
   pared.dataset.cielo = e.cielo || 'bosque';
   M.igualarHijos($('pared-arte'), [h('div.p-arte-lugar', { 'data-estado': e.estado || 'ok', 'data-tamano': e.tamano || 'medio', 'data-clave': actual }, A.arte('p-arte-gran', e.arte))]);
-  M.igualarHijos($('pared-escena'), [h('header.p-cabeza', { 'data-clave': 'cabeza-' + actual }, h('div', null, h('h1', null, e.titulo), e.sub && h('p', null, e.sub)), h('span.p-reloj', null, D.reloj())), h('div.p-cuerpo', { 'data-clave': actual }, e.cuerpo)]);
+  M.igualarHijos($('pared-escena'), [h('header.p-cabeza', { 'data-clave': 'cabeza-' + actual, 'data-largo': e.largo }, h('div', null, h('h1', null, e.titulo), e.sub), h('span.p-reloj', null, D.reloj())), h('div.p-cuerpo', { 'data-clave': actual }, e.cuerpo)]);
   M.igualarHijos($('pared-pasos'), escenas.map(s => h('button', { 'aria-current': s.clave === actual ? 'true' : null, title: s.largo, onclick: () => { elegir(s.clave); } }, s.nombre)));
   $('sin-panel').hidden = !(sinPanel && recibidos);
   if (sinPanel) $('sin-panel').textContent = 'Sin conexión. Datos de las ' + D.reloj(sinPanel);
   A.estrenar();
+  window.Cerro.pintar();
 }
 
 // Cada cambio funde la escena que sale, y al volver a aparecer ya es la nueva.

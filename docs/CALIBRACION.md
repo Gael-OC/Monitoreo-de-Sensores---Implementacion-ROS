@@ -15,13 +15,13 @@ flowchart LR
 La calibración vive en la memoria de cada ESP32 (NVS), no en el firmware: **no hay que editar código ni grabar nada**. Sobrevive a cortes de luz y a las actualizaciones. Necesita firmware 2.2.0 o posterior.
 
 1. Antes de la primera vez, comprobar con multímetro que el divisor de tensión nunca supere `3,3 V` en el pin del ESP32 (o del ADS1115).
-2. En el panel: **Calibrar** (arriba) muestra a qué nodos les toca y qué llevar. Tocar **Calibrar** en el que corresponde. También se llega desde la ficha de cada nodo.
-3. **Prepara:** elegir qué soluciones hay a mano. El panel dice cuáles cubren el rango sano del cultivo.
-4. **Cada solución:** enjuagar la sonda, sumergirla y esperar a que diga **Quieta: ya puedes capturar**. Tocar **Capturar**. Con **Capturar sola cuando se quede quieta** no hace falta volver a tocar la pantalla entre una solución y otra.
+2. En el panel: **Calibrar** (arriba) muestra a qué nodos les toca y qué llevar. Tocar **Calibrar** en el que corresponde. Los que dicen **Qué revisar** no tienen señal o su sonda falla: primero hay que arreglar eso. También se llega desde la pestaña **Equipo** de cada nodo.
+3. **Tus soluciones:** elegir las que hay a mano, por ejemplo `4,01 · 6,86 · 9,18`. Si el envase dice otro valor, se corrige en **Mi envase dice otro valor**.
+4. **Cada solución:** enjuagar la sonda, sumergirla y esperar a que diga **Ya está quieta**. Tocar **Capturar**. Se puede empezar por cualquier vaso. Si lo que marca la sonda no se parece a ese vaso, el panel avisa **Todavía no parece…** y no captura hasta que se confirme. Con **Capturar sola cuando se quede quieta** no hace falta volver a tocar la pantalla entre una solución y otra.
 5. **Revisa y guarda:** comparar lo que marcaba con lo que va a marcar y tocar **Guardar en el nodo**. Dice **calibrado** solo cuando el propio ESP32 confirma que la guardó.
-6. Elegir en cuántos días recordarlo, devolver la sonda a su lugar y recién entonces tocar **Terminar**.
+6. Enjuagar la sonda y devolverla al cultivo. **Seguir con…** lleva al próximo nodo que toca calibrar.
 
-Se puede hacer desde el teléfono, junto al estanque: lo que marca la sonda queda siempre a la vista. Mientras se calibra, el nodo mide cada 2 segundos y esas muestras **no entran al historial**. Si se cierra el navegador o se corta la red, el nodo vuelve solo a medir normal en 3 minutos.
+Se puede hacer desde el teléfono, junto al estanque: lo que marca la sonda queda siempre a la vista. Mientras se calibra, el nodo mide cada 2 segundos y esas muestras **no entran al historial**. Si se cierra el navegador o se corta la red, el nodo vuelve solo a medir normal en 3 minutos. Los vasos ya medidos quedan guardados 12 horas en ese navegador: al volver se sigue donde se quedó.
 
 | Medida | Referencias recomendadas | Con una sola |
 | --- | --- | --- |
@@ -30,11 +30,11 @@ Se puede hacer desde el teléfono, junto al estanque: lo que marca la sonda qued
 | Conductividad | 1413 y 12 880 µS/cm | Corrige la escala |
 | ORP y otras | Una solución conocida | Corrige la diferencia |
 
-Si las capturas no quedan en línea recta (soluciones vencidas, orden cambiado, sonda sucia), el panel lo avisa y la medida sigue como «sin calibrar» aunque se guarde.
+Si las capturas no calzan entre sí (soluciones vencidas, vasos cambiados, sonda sucia), el panel dice qué vaso medir de nuevo y **no deja guardar**: el nodo sigue con la calibración que tenía.
 
 **Volver atrás:** en **Calibraciones anteriores** están las últimas de ese nodo y los valores de fábrica, cada una con **Volver a esta**.
 
-**Cuándo toca:** en **Calibrar** se elige cada cuántos días avisar (15, 30 o 60; se aplica a los nodos que se están viendo), y al terminar de calibrar se puede elegir otro plazo para esa medida. Un nodo aparece en «Toca calibrar» cuando el pH o la temperatura no se han calibrado o ya pasó el plazo.
+**Cuándo toca:** en **Calibrar** se elige cada cuántos días avisar (15, 30 o 60; se aplica a los nodos que se están viendo). Un nodo aparece en «Toca calibrar» cuando el pH o la temperatura no se han calibrado o ya pasó el plazo.
 
 ## 2. Cómo se guarda
 
@@ -64,4 +64,4 @@ Para dejar la base de datos únicamente con muestras calibradas:
    .venv/bin/python -m servidor.mantenimiento reiniciar-pruebas --confirmar
    ```
 3. **Limpiar colecciones de prueba en MongoDB Atlas** (previa exportación JSON): vaciar `horas`, `horas_sin_fecha` y reiniciar `ultima_lectura`, conservando `lugares` y `equipos`.
-4. Desde el panel (tocar el nodo → **Configurar**), cambiar **Uso** de cada estanque a **`En cultivo`**.
+4. Desde el panel (tocar el nodo → **Equipo** → **Cambiar nombre, lugar o rango**), dejar **Para qué se usa** en **`En cultivo`** en cada estanque.

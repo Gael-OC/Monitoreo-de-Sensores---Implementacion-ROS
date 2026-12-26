@@ -67,19 +67,23 @@ flowchart TD
 
 | Archivo | Qué muestra |
 | --- | --- |
-| `index.html` + `js/app.js` | Una sola página, con la pantalla partida en dos mitades: a la izquierda lo que se mira (dibujo ASCII y resumen) y a la derecha el detalle. Vistas: **General** (`/`), **Edificios** (`/?edificio=`), **Nodo** (`/?nodo=`, con resumen por hora, `Medir ahora` y datos del equipo) y **Por hora** (`/?vista=hora`). **Volver** dice a dónde regresa y deja la página donde estaba. `/nodos` abre la misma página. |
-| `js/viendo.js` | Filtro **Viendo**: qué edificios y nodos muestra este equipo, y **Por revisar**. |
-| `js/calibraciones.js` | **Calibrar** (`/?vista=calibraciones`): a qué nodos les toca, qué llevar y cada cuántos días avisar. |
-| `js/calibrar.js` | Calibración paso a paso de un nodo (`/?vista=calibrar&nodo=`). Ver [CALIBRACION.md](CALIBRACION.md). |
-| `js/configurar.js` | **Configurar** (`/?vista=configurar&nodo=`): nombre, edificio, cultivo, dibujo, rango sano y uso. |
-| `js/comparar.js` | **Comparar** (`/?vista=comparar`): de 1 a todos los nodos, un panel de color por nodo. |
-| `historial.html` + `js/historial.js` | **Historial:** hasta 4 nodos en gráficos SVG con banda mín–máx y su rango sano, lo que destaca del período, tabla horaria o por minuto (últimos 7 días en gateway) y descarga para Excel. |
+| `index.html` + `js/app.js` | Una sola página con cinco secciones: **Ahora**, **Por hora**, **Comparar**, **Historial** y **Calibrar** (arriba en el computador, abajo en el teléfono). La pantalla va partida en dos: a la izquierda lo que se mira (dibujo ASCII y resumen) y a la derecha el detalle. `app.js` guarda en la dirección lo que se está viendo, y **Volver** deja la página donde estaba. `/nodos` y `/historial` abren la misma página. |
+| `js/ahora.js` | **Ahora** (`/`, y `/?edificio=`): qué nodos hay que revisar, por qué y desde cuándo. Con pocos nodos, uno por renglón; con muchos, cinco por renglón y agrupados por edificio. |
+| `js/nodo.js` | **Un nodo** (`/?nodo=`): su día con el rango sano, hora por hora, comparación con ayer, datos del equipo y `Medir ahora`. |
+| `js/hora.js` | **Por hora** (`/?vista=hora`): se toca o arrastra para ver cualquier hora de los últimos cuatro días. |
+| `js/comparar.js` | **Comparar** (`/?vista=comparar`): hasta 4 nodos lado a lado. También dibuja los botones para elegir nodos. |
+| `js/historial.js` | **Historial** (`/historial`): hasta 4 nodos en 7 días, 30 días o fechas a elección (92 días como máximo), con lo que pasó dicho en palabras y descarga para Excel. |
+| `js/calibraciones.js` | **Calibrar** (`/?vista=calibraciones`): a qué nodos les toca, cuáles hay que revisar antes y cada cuántos días avisar. |
+| `js/calibrar.js` | Calibración paso a paso de un nodo (`/?vista=calibrar&nodo=`). Lo medido se guarda en el navegador 12 horas. Ver [CALIBRACION.md](CALIBRACION.md). |
+| `js/configurar.js` | **Configurar** (`/?vista=configurar&nodo=`): nombre, edificio, cultivo, dibujo, cada cuánto mide, rango sano y uso. Al guardar ofrece copiar cultivo y rango a otros nodos del mismo edificio. |
+| `js/viendo.js` | Filtro **Viendo**: qué edificios y nodos muestra este equipo. |
 | `pared.html` + `js/pared.js` | **Modo pared:** recorre solo General, cada edificio y las últimas 24 horas, con los nodos elegidos en **Viendo**. |
-| `js/datos.js` | Estado de cada nodo, agrupación por edificio, promedios por hora y trazado de las curvas. En todas, la línea es el promedio de cada hora y la franja va del mínimo al máximo medidos en ella. Las mediciones `sospechosa` se muestran con aviso y no entran en los promedios. |
+| `js/cerro.js` | Los gráficos, dibujados en `canvas`: una curva rellena de letras. Verde siempre; naranjo solo el tramo fuera de su rango sano; amarillo si la medición es dudosa. Un hueco sin datos queda como hueco. |
+| `js/datos.js` | Estado de cada nodo, agrupación por edificio, resúmenes por hora y desde cuándo pasa algo. Las mediciones `sospechosa` se muestran con aviso y no entran en los promedios. |
 | `js/dibujos.js` | Dibujos ASCII animados. Baja el ritmo solo si el equipo es lento y se detiene con la pestaña oculta. |
-| `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, textos y paso automático al modo pared. |
+| `js/comun.js` | Funciones compartidas: construcción de la página, frescura de las señales, avisos breves y paso automático al modo pared. |
 | `js/buscador.js` | Buscador anterior del Historial. Ninguna página lo carga: lo reemplazó **Viendo** (`Ctrl K` / `⌘K`). |
-| `style.css`, `panel.css`, `calibrar.css`, `historial.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). |
+| `style.css`, `panel.css`, `calibrar.css`, `pared.css`, `calendario.svg`, `chevron.svg` | Estilos locales sin CDN ni nada en línea (compatible con CSP estricto). `style.css` tiene los colores y medidas comunes. El diseño de teléfono empieza en 900 px de ancho. |
 
 **Edificio** es el campo `ubicacion` de cada nodo: los que tienen el mismo texto se muestran juntos.
 
